@@ -321,17 +321,7 @@
     });
     var blob = new Blob([html], { type: 'text/html' });
     var objUrl = URL.createObjectURL(blob);
-    var w = window.open(objUrl, '_blank');
-    if (!w) {
-      // 弹窗被拦截时，退化成下载一个 html 文件
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'pony-mistakes-' + fmtTime() + '.html';
-      a.click();
-      setStatus('弹窗被拦截，已改为下载 html 文件', '#a06000');
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-      return;
-    }
+    window.open(objUrl, '_blank');
     setTimeout(function () { URL.revokeObjectURL(objUrl); }, 60000);
   }
 

@@ -1,12 +1,13 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 3.1
+// @version 4.1
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
 // @downloadURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
 // @updateURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
 // @grant GM_xmlhttpRequest
+// @grant GM_registerMenuCommand
 // @connect cdn.jsdelivr.net
 // @connect raw.githubusercontent.com
 // @require https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.0/dist/ort.min.js
@@ -18,15 +19,15 @@
   'use strict';
 
   // ============ 配置 ============
-  var MODEL_TAG = 'v3';
+  var MODEL_TAG = 'v4';
   var MODEL_URLS = [
-    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/model_v3_fp32.onnx',
-    'https://raw.githubusercontent.com/elyotlan/pony-model/main/model_v3_fp32.onnx'
+    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/model_v4_fp32.onnx',
+    'https://raw.githubusercontent.com/elyotlan/pony-model/main/model_v4_fp32.onnx'
   ];
   var CLASSES = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'];
   var NAMES = { ts: 'Twilight', ra: 'Rarity', fs: 'Fluttershy', rd: 'Rainbow', pp: 'Pinkie', aj: 'Applejack' };
-  var TH = { ts: 0.45, ra: 0.35, fs: 0.70, rd: 0.10, pp: 0.50, aj: 0.20 };
-  var W = 448, H = 246;
+  var TH = { ts: 0.45, ra: 0.15, fs: 0.50, rd: 0.15, pp: 0.25, aj: 0.20 };
+  var W = 640, H = 352;
   var MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
   var IDB_NAME = 'hv-pony-model', IDB_STORE = 'files';
   var MISTAKE_STORE = 'mistakes';
@@ -119,6 +120,16 @@
       });
     }).catch(function () { return false; });
   }
+  function idbClear(store) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var req = db.transaction(store, 'readwrite').objectStore(store).clear();
+        req.onsuccess = function () { res(true); };
+        req.onerror = function () { res(false); };
+      });
+    }).catch(function () { return false; });
+  }
+
   function cleanOldModels() {
     return idbKeys(IDB_STORE).then(function (keys) {
       keys.forEach(function (k) { if (k !== MODEL_TAG) idbDel(IDB_STORE, k); });
@@ -290,6 +301,57 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
 
+  async function viewMistakes() {
+    var all = await idbAll(MISTAKE_STORE);
+    if (!all.length) { setStatus('还没有存过误判', '#c00'); return; }
+    all.sort(function (a, b) { return b.id - a.id; });
+    var html = '<!doctype html><meta charset="utf-8"><title>误判 ' + all.length + ' 条</title>' +
+      '<style>body{margin:0;background:#1b1b1f;color:#e8e8ea;font:13px system-ui,sans-serif}' +
+      'h2{padding:10px 12px;margin:0;border-bottom:1px solid #333}' +
+      '.c{padding:10px 12px;border-bottom:1px solid #2a2a30}' +
+      '.c img{width:100%;max-width:900px;display:block;border-radius:6px}' +
+      '.m{color:#9a9aa2;margin:6px 0;line-height:1.6}</style>' +
+      '<h2>误判 ' + all.length + ' 条（最新在上）</h2>';
+    all.forEach(function (c) {
+      var probs = (c.probs || []).map(function (p, i) {
+        return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + ' ' + p.toFixed(2);
+      }).join(' · ');
+      html += '<div class="c"><div class="m">' + new Date(c.id).toLocaleString() +
+        '<br>' + probs + '</div><img src="' + c.img + '"></div>';
+    });
+    var blob = new Blob([html], { type: 'text/html' });
+    var objUrl = URL.createObjectURL(blob);
+    var w = window.open(objUrl, '_blank');
+    if (!w) {
+      // 弹窗被拦截时，退化成下载一个 html 文件
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'pony-mistakes-' + fmtTime() + '.html';
+      a.click();
+      setStatus('弹窗被拦截，已改为下载 html 文件', '#a06000');
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      return;
+    }
+    setTimeout(function () { URL.revokeObjectURL(objUrl); }, 60000);
+  }
+
+  async function clearMistakes() {
+    var all = await idbAll(MISTAKE_STORE);
+    if (!all.length) { setStatus('还没有存过误判', '#c00'); return; }
+    if (!window.confirm('确定清空 ' + all.length + ' 条误判？\n\n此操作不可恢复，建议先「导出误判」。')) return;
+    if (!window.confirm('再次确认：真的要清空这 ' + all.length + ' 条吗？')) return;
+    await idbClear(MISTAKE_STORE);
+    await refreshMistakeCount();
+    setStatus('已清空误判', '#2c7');
+  }
+
+  function registerMenu() {
+    if (typeof GM_registerMenuCommand !== 'function') return;
+    GM_registerMenuCommand('查看误判', function () { viewMistakes(); });
+    GM_registerMenuCommand('导出误判', function () { exportMistakes(); });
+    GM_registerMenuCommand('清空误判', function () { clearMistakes(); });
+  }
+
   function ensureTools(host) {
     if (toolsEl && toolsEl.isConnected) return;
     toolsEl = document.createElement('div');
@@ -304,7 +366,6 @@
       return b;
     };
     saveBtn = mk('存误判', function () { saveMistake(); });
-    expBtn = mk('导出误判 (0)', function () { exportMistakes(); });
     if (statusEl && statusEl.parentElement) statusEl.parentElement.insertBefore(toolsEl, statusEl.nextSibling);
     else host.insertBefore(toolsEl, host.firstChild);
     refreshMistakeCount();
@@ -330,8 +391,8 @@
       var p = probs[idx];
       var th = TH[key];
       var color = null;
-      if (p >= th) color = '#2ecc71';
-      else if (p >= Math.max(0.10, th * 0.6)) color = '#f1c40f';
+      if (p >= Math.max(th, 0.5)) color = '#2ecc71';        // 高置信：绿
+      else if (p >= th) color = '#f1c40f';                   // 过阈值但没把握：黄
       if (!color) return;
       label.classList.add('__hv_pony_label');
       label.style.outline = '2px solid ' + color;
@@ -413,6 +474,8 @@
     }
     run();
   }
+
+  registerMenu();
 
   new MutationObserver(function () { check(); }).observe(document.documentElement, { childList: true, subtree: true });
   setInterval(check, 1000);

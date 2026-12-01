@@ -1,0 +1,420 @@
+// ==UserScript==
+// @name HV 小马验证码助手 (Assist)
+// @namespace hv-pony-assist
+// @version 3.1
+// @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
+// @match *://*.hentaiverse.org/*
+// @downloadURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
+// @updateURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
+// @grant GM_xmlhttpRequest
+// @connect cdn.jsdelivr.net
+// @connect raw.githubusercontent.com
+// @require https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.0/dist/ort.min.js
+// @run-at document-end
+// @noframes
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  // ============ 配置 ============
+  var MODEL_TAG = 'v3';
+  var MODEL_URLS = [
+    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/model_v3_fp32.onnx',
+    'https://raw.githubusercontent.com/elyotlan/pony-model/main/model_v3_fp32.onnx'
+  ];
+  var CLASSES = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'];
+  var NAMES = { ts: 'Twilight', ra: 'Rarity', fs: 'Fluttershy', rd: 'Rainbow', pp: 'Pinkie', aj: 'Applejack' };
+  var TH = { ts: 0.45, ra: 0.35, fs: 0.70, rd: 0.10, pp: 0.50, aj: 0.20 };
+  var W = 448, H = 246;
+  var MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
+  var IDB_NAME = 'hv-pony-model', IDB_STORE = 'files';
+  var MISTAKE_STORE = 'mistakes';
+  var MIN_STD = 4.0;        // 低于这个标准差 = 空白图
+  var MAX_DIFF = 1.5;       // 两次采样平均差超过这个值 = 还在解码
+  var MAX_TRY = 5;          // 最多重试次数
+
+  // ============ 状态 ============
+  var session = null;
+  var loading = null;
+  var lastSrc = '';
+  var statusEl = null;
+  var canvas = null;
+  var ctx = null;
+  var busy = false;
+  var failSrc = '', failAt = 0;
+  var lastProbs = null, lastPred = '';
+  var toolsEl = null, saveBtn = null, expBtn = null, mistakeCount = 0;
+
+  function sleep(ms) {
+    return new Promise(function (r) { setTimeout(r, ms); });
+  }
+
+  // ============ IndexedDB 缓存 ============
+  function idbOpen() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open(IDB_NAME, 2);
+      r.onupgradeneeded = function () {
+        var db = r.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        if (!db.objectStoreNames.contains(MISTAKE_STORE)) db.createObjectStore(MISTAKE_STORE, { keyPath: 'id' });
+      };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function idbGet(key) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(key);
+        tx.onsuccess = function () { res(tx.result || null); };
+        tx.onerror = function () { res(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function idbSet(key, buf) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE);
+        tx.put(buf, key);
+        tx.onsuccess = function () { res(true); };
+        tx.onerror = function () { res(false); };
+      });
+    }).catch(function () { return false; });
+  }
+
+  function idbAll(store) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(store, 'readonly').objectStore(store).getAll();
+        tx.onsuccess = function () { res(tx.result || []); };
+        tx.onerror = function () { res([]); };
+      });
+    }).catch(function () { return []; });
+  }
+  function idbPut(store, value) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var req = db.transaction(store, 'readwrite').objectStore(store).put(value);
+        req.onsuccess = function () { res(true); };
+        req.onerror = function () { res(false); };
+      });
+    }).catch(function () { return false; });
+  }
+  function idbKeys(store) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(store, 'readonly').objectStore(store).getAllKeys();
+        tx.onsuccess = function () { res(tx.result || []); };
+        tx.onerror = function () { res([]); };
+      });
+    }).catch(function () { return []; });
+  }
+  function idbDel(store, key) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var req = db.transaction(store, 'readwrite').objectStore(store).delete(key);
+        req.onsuccess = function () { res(true); };
+        req.onerror = function () { res(false); };
+      });
+    }).catch(function () { return false; });
+  }
+  function cleanOldModels() {
+    return idbKeys(IDB_STORE).then(function (keys) {
+      keys.forEach(function (k) { if (k !== MODEL_TAG) idbDel(IDB_STORE, k); });
+      if (keys.length > 1) console.log('[hv-pony] 清理旧模型缓存:', keys.filter(function (k) { return k !== MODEL_TAG; }));
+    });
+  }
+
+  // ============ 下载 / 载入模型 ============
+  function fetchModel(url) {
+    return new Promise(function (res, rej) {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: url,
+        responseType: 'arraybuffer',
+        timeout: 120000,
+        onload: function (r) {
+          if (r.status >= 200 && r.status < 300 && r.response) res(r.response);
+          else rej(new Error('HTTP ' + r.status));
+        },
+        onerror: function () { rej(new Error('network')); },
+        ontimeout: function () { rej(new Error('timeout')); }
+      });
+    });
+  }
+
+  function showInput() {
+    if (!canvas) return;
+    var url = canvas.toDataURL('image/png');
+    var w = window.open();
+    if (w) w.document.write('<title>模型输入</title><body style="margin:0;background:#222"><img src="' + url + '" style="width:100%">');
+    else setStatus('弹窗被拦截，长按图片可保存', '#c00');
+  }
+
+  function setStatus(txt, color) {
+    if (!statusEl) {
+      statusEl = document.createElement('div');
+      statusEl.id = '__hv_pony_status';
+      statusEl.style.cssText = 'font:12px system-ui,sans-serif;padding:2px 6px;margin:4px 0;color:#333;cursor:pointer;';
+      statusEl.title = '点击查看模型实际看到的图';
+      statusEl.addEventListener('click', function () { showInput(); });
+    }
+    var host = document.getElementById('riddlemaster') || document.body;
+    if (!statusEl.isConnected) host.insertBefore(statusEl, host.firstChild);
+    statusEl.textContent = txt;
+    statusEl.style.color = color || '#333';
+    ensureTools(host);
+  }
+
+  function loadSession() {
+    if (session) return Promise.resolve(session);
+    if (loading) return loading;
+    loading = (async function () {
+      var buf = await idbGet(MODEL_TAG);
+      if (!buf) {
+        setStatus('首次使用，下载模型中…', '#a06000');
+        var err = null;
+        for (var i = 0; i < MODEL_URLS.length; i++) {
+          try { buf = await fetchModel(MODEL_URLS[i]); break; } catch (e) { err = e; }
+        }
+        if (!buf) throw err || new Error('no model');
+        idbSet(MODEL_TAG, buf);
+      }
+      if (typeof ort === 'undefined') throw new Error('onnxruntime 未加载');
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.0/dist/';
+      session = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'] });
+      cleanOldModels();
+      return session;
+    })().catch(function (e) { loading = null; throw e; });
+    return loading;
+  }
+
+  // ============ 取图与采样 ============
+  function pickImg() {
+    var list = document.querySelectorAll('#riddleimage > img');
+    return list.length ? list[list.length - 1] : null;   // 取 DOM 里最后一张（最新插入的）
+  }
+
+  function sample(img) {
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      ctx = canvas.getContext('2d', { willReadFrequently: true });
+    }
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, W, H);
+    var px = ctx.getImageData(0, 0, W, H).data;
+    var n = W * H, sum = 0, sum2 = 0;
+    for (var i = 0; i < n; i++) {
+      var v = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+      sum += v; sum2 += v * v;
+    }
+    var mean = sum / n;
+    return { data: px, std: Math.sqrt(Math.max(0, sum2 / n - mean * mean)) };
+  }
+
+  function meanAbsDiff(a, b) {
+    var s = 0, n = a.length / 4;
+    for (var i = 0; i < n; i++) {
+      s += Math.abs(a[i * 4] - b[i * 4]) + Math.abs(a[i * 4 + 1] - b[i * 4 + 1]) + Math.abs(a[i * 4 + 2] - b[i * 4 + 2]);
+    }
+    return s / (n * 3);
+  }
+
+  // 等图片真正解码完，并且两次采样一致
+  async function stableSample(img, src) {
+    if (img.decode) {
+      try { await img.decode(); } catch (e) { /* 解码失败就走下面的重试 */ }
+    }
+    if (img.getAttribute('src') !== src) return null;   // 中途换图了
+    var a = sample(img);
+    if (a.std < MIN_STD) return null;                    // 空白图
+    await sleep(120);
+    if (img.getAttribute('src') !== src) return null;
+    var b = sample(img);
+    if (b.std < MIN_STD) return null;
+    if (meanAbsDiff(a.data, b.data) > MAX_DIFF) return null;  // 还在渐进细化
+    return b;
+  }
+
+  // ============ 误判保存 ============
+  function fmtTime() {
+    var d = new Date();
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes());
+  }
+
+  function captureFull() {
+    var img = pickImg();
+    if (!img || !img.naturalWidth) return null;
+    var cv = document.createElement('canvas');
+    cv.width = img.naturalWidth;
+    cv.height = img.naturalHeight;
+    cv.getContext('2d').drawImage(img, 0, 0);
+    return cv.toDataURL('image/jpeg', 0.9);
+  }
+
+  async function refreshMistakeCount() {
+    var all = await idbAll(MISTAKE_STORE);
+    mistakeCount = all.length;
+    if (expBtn) expBtn.textContent = '导出误判 (' + mistakeCount + ')';
+  }
+
+  async function saveMistake() {
+    if (!lastProbs) { setStatus('还没有识别结果，先等识别完成', '#c00'); return; }
+    var dataUrl = captureFull();
+    if (!dataUrl) { setStatus('取图失败，无法保存', '#c00'); return; }
+    var rec = {
+      id: Date.now(),
+      time: new Date().toISOString(),
+      src: (pickImg() || {}).src || '',
+      probs: lastProbs,
+      pred: lastPred,
+      img: dataUrl
+    };
+    var ok = await idbPut(MISTAKE_STORE, rec);
+    await refreshMistakeCount();
+    setStatus(ok ? ('已存误判，共 ' + mistakeCount + ' 张') : '保存失败', ok ? '#2c7' : '#c00');
+  }
+
+  async function exportMistakes() {
+    var all = await idbAll(MISTAKE_STORE);
+    if (!all.length) { setStatus('还没有存过误判', '#c00'); return; }
+    var blob = new Blob([JSON.stringify({ version: 1, cases: all })], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'pony-mistakes-' + fmtTime() + '.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  function ensureTools(host) {
+    if (toolsEl && toolsEl.isConnected) return;
+    toolsEl = document.createElement('div');
+    toolsEl.id = '__hv_pony_tools';
+    toolsEl.style.cssText = 'font:12px system-ui,sans-serif;padding:2px 6px;display:flex;gap:8px;align-items:center;';
+    var mk = function (txt, fn) {
+      var b = document.createElement('button');
+      b.textContent = txt;
+      b.style.cssText = 'font:12px system-ui,sans-serif;padding:3px 10px;border-radius:6px;border:1px solid #999;background:#fff;color:#333;';
+      b.addEventListener('click', fn);
+      toolsEl.appendChild(b);
+      return b;
+    };
+    saveBtn = mk('存误判', function () { saveMistake(); });
+    expBtn = mk('导出误判 (0)', function () { exportMistakes(); });
+    if (statusEl && statusEl.parentElement) statusEl.parentElement.insertBefore(toolsEl, statusEl.nextSibling);
+    else host.insertBefore(toolsEl, host.firstChild);
+    refreshMistakeCount();
+  }
+
+  // ============ 标注 ============
+  function clearMarks() {
+    document.querySelectorAll('.__hv_pony_badge').forEach(function (b) { b.remove(); });
+    document.querySelectorAll('label.__hv_pony_label').forEach(function (l) {
+      l.classList.remove('__hv_pony_label');
+      l.style.outline = '';
+      l.style.outlineOffset = '';
+    });
+  }
+
+  function mark(probs) {
+    var inputs = document.querySelectorAll('input[name="riddleanswer[]"]');
+    inputs.forEach(function (inp) {
+      var key = (inp.value || '').toLowerCase();
+      var idx = CLASSES.indexOf(key);
+      var label = inp.closest('label') || inp.parentElement;
+      if (idx < 0 || !label) return;
+      var p = probs[idx];
+      var th = TH[key];
+      var color = null;
+      if (p >= th) color = '#2ecc71';
+      else if (p >= Math.max(0.10, th * 0.6)) color = '#f1c40f';
+      if (!color) return;
+      label.classList.add('__hv_pony_label');
+      label.style.outline = '2px solid ' + color;
+      label.style.outlineOffset = '2px';
+      var badge = document.createElement('span');
+      badge.className = '__hv_pony_badge';
+      badge.textContent = (p * 100).toFixed(0) + '%';
+      badge.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;' +
+        'background:' + color + ';color:#000;font:11px/1.4 system-ui,sans-serif;font-weight:600;' +
+        'vertical-align:middle;';
+      // 放到 label 外面，避免压住名字
+      (label.parentElement || label).appendChild(badge);
+    });
+  }
+
+  // ============ 主流程 ============
+  async function run() {
+    if (busy) return;
+    var img = pickImg();
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+
+    var src = img.getAttribute('src') || '';
+    if (src === lastSrc) return;
+    if (src === failSrc && Date.now() - failAt < 3000) return;   // 失败后 3 秒内不反复重试
+
+    busy = true;
+    try {
+      setStatus('识别中…', '#666');
+      var s = null;
+      for (var i = 0; i < MAX_TRY; i++) {
+        s = await stableSample(img, src);
+        if (s) break;
+        await sleep(300);
+        setStatus('图片还在解码，重试 ' + (i + 1) + '/' + MAX_TRY + '…', '#a06000');
+        if (pickImg() !== img) return;   // 换图了就等下一轮
+      }
+      if (!s) {
+        lastSrc = '';
+        failSrc = src; failAt = Date.now();
+        setStatus('图片未就绪，稍后重试', '#c00');
+        return;
+      }
+      lastSrc = src;
+
+      var sess = await loadSession();
+      var x = new Float32Array(3 * W * H);
+      for (var k = 0; k < W * H; k++) {
+        for (var c = 0; c < 3; c++) {
+          x[c * W * H + k] = (s.data[k * 4 + c] / 255 - MEAN[c]) / STD[c];
+        }
+      }
+      var t0 = performance.now();
+      var out = await sess.run({ input: new ort.Tensor('float32', x, [1, 3, H, W]) });
+      var logits = out.logits.data;
+      var probs = Array.prototype.map.call(logits, function (v) { return 1 / (1 + Math.exp(-v)); });
+      lastProbs = probs;
+      lastPred = CLASSES.map(function (c, i) {
+        var th = TH[c];
+        return probs[i] >= th ? '1' : (probs[i] >= th * 0.6 ? '2' : '0');
+      }).join('');
+      clearMarks();
+      mark(probs);
+      var ms = Math.round(performance.now() - t0);
+      var hint = CLASSES.map(function (c, i) { return c + ' ' + probs[i].toFixed(2); }).join(' · ');
+      setStatus('完成 ' + ms + 'ms · ' + hint, '#2c7');
+    } catch (e) {
+      lastSrc = '';
+      setStatus('识别失败：' + (e && e.message ? e.message : e), '#c00');
+    } finally {
+      busy = false;
+    }
+  }
+
+  function check() {
+    var riddle = document.getElementById('riddlemaster');
+    if (!riddle) {
+      if (lastSrc) { clearMarks(); lastSrc = ''; if (statusEl) statusEl.remove(); }
+      return;
+    }
+    run();
+  }
+
+  new MutationObserver(function () { check(); }).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(check, 1000);
+  check();
+})();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 4.1
+// @version 5.0
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
 // @downloadURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
@@ -19,15 +19,15 @@
   'use strict';
 
   // ============ 配置 ============
-  var MODEL_TAG = 'v4';
+  var MODEL_TAG = 'v5';
   var MODEL_URLS = [
-    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/model_v4_fp32.onnx',
-    'https://raw.githubusercontent.com/elyotlan/pony-model/main/model_v4_fp32.onnx'
+    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/model_v5_fp32.onnx',
+    'https://raw.githubusercontent.com/elyotlan/pony-model/main/model_v5_fp32.onnx'
   ];
   var CLASSES = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'];
   var NAMES = { ts: 'Twilight', ra: 'Rarity', fs: 'Fluttershy', rd: 'Rainbow', pp: 'Pinkie', aj: 'Applejack' };
-  var TH = { ts: 0.45, ra: 0.15, fs: 0.50, rd: 0.15, pp: 0.25, aj: 0.20 };
-  var W = 640, H = 352;
+  var TH = { ts: 0.30, ra: 0.15, fs: 0.45, rd: 0.10, pp: 0.55, aj: 0.15 };
+  var W = 768, H = 422;
   var MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
   var IDB_NAME = 'hv-pony-model', IDB_STORE = 'files';
   var MISTAKE_STORE = 'mistakes';
@@ -178,16 +178,19 @@
     ensureTools(host);
   }
 
-  function loadSession() {
+  function loadSession(force) {
+    if (force) { session = null; loading = null; }
     if (session) return Promise.resolve(session);
     if (loading) return loading;
     loading = (async function () {
-      var buf = await idbGet(MODEL_TAG);
+      var buf = force ? null : await idbGet(MODEL_TAG);
       if (!buf) {
-        setStatus('首次使用，下载模型中…', '#a06000');
+        setStatus(force ? '正在更新模型…' : '首次使用，下载模型中…', '#a06000');
         var err = null;
         for (var i = 0; i < MODEL_URLS.length; i++) {
-          try { buf = await fetchModel(MODEL_URLS[i]); break; } catch (e) { err = e; }
+          // 强制更新时加时间戳，绕过 CDN / 浏览器缓存
+          var u = MODEL_URLS[i] + (force ? ((MODEL_URLS[i].indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now()) : '');
+          try { buf = await fetchModel(u); break; } catch (e) { err = e; }
         }
         if (!buf) throw err || new Error('no model');
         idbSet(MODEL_TAG, buf);
@@ -319,8 +322,7 @@
       html += '<div class="c"><div class="m">' + new Date(c.id).toLocaleString() +
         '<br>' + probs + '</div><img src="' + c.img + '"></div>';
     });
-    var blob = new Blob([html], { type: 'text/html' });
-    var objUrl = URL.createObjectURL(blob);
+    var objUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     window.open(objUrl, '_blank');
     setTimeout(function () { URL.revokeObjectURL(objUrl); }, 60000);
   }
@@ -335,11 +337,26 @@
     setStatus('已清空误判', '#2c7');
   }
 
+  async function updateModel() {
+    setStatus('正在更新模型…', '#a06000');
+    try {
+      await idbDel(IDB_STORE, MODEL_TAG);     // 清掉本地缓存，强制重新下载
+      session = null; loading = null;
+      await loadSession(true);
+      lastSrc = '';                            // 允许当前这张图重新识别
+      if (pickImg()) await run();
+      setStatus('模型已更新（当前验证码已重新识别）', '#2c7');
+    } catch (e) {
+      setStatus('模型更新失败：' + (e && e.message ? e.message : e), '#c00');
+    }
+  }
+
   function registerMenu() {
     if (typeof GM_registerMenuCommand !== 'function') return;
     GM_registerMenuCommand('查看误判', function () { viewMistakes(); });
     GM_registerMenuCommand('导出误判', function () { exportMistakes(); });
     GM_registerMenuCommand('清空误判', function () { clearMistakes(); });
+    GM_registerMenuCommand('更新模型', function () { updateModel(); });
   }
 
   function ensureTools(host) {

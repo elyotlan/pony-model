@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.1
+// @version 5.2
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
 // @downloadURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
@@ -340,8 +340,8 @@
   }
 
   async function exportMistakes() {
-    var all = await idbAll(MISTAKE_STORE);
-    if (!all.length) { setStatus('还没有存过误判', '#c00'); return; }
+    var all = (await idbAll(MISTAKE_STORE)).filter(function (r) { return r.kind !== 'ok'; });
+    if (!all.length) { setStatus('没有需要导出的误判（改对的已自动剔除）', '#c00'); return; }
     var blob = new Blob([JSON.stringify({ version: 1, cases: all })], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -358,9 +358,14 @@
       '<style>body{margin:0;background:#1b1b1f;color:#e8e8ea;font:13px system-ui,sans-serif}' +
       'h2{padding:10px 12px;margin:0;border-bottom:1px solid #333}' +
       '.c{padding:10px 12px;border-bottom:1px solid #2a2a30}' +
-      '.c img{width:100%;max-width:900px;display:block;border-radius:6px}' +
-      '.m{color:#9a9aa2;margin:6px 0;line-height:1.6}</style>' +
-      '<h2>误判 ' + all.length + ' 条（最新在上）</h2>';
+      '.c img{width:100%;max-width:900px;display:block;border-radius:6px;margin-top:6px}' +
+      '.m{color:#9a9aa2;margin:4px 0;line-height:1.6}' +
+      '.ed{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}' +
+      '.ed label{display:flex;align-items:center;gap:4px;background:#26262c;padding:4px 8px;border-radius:6px}' +
+      '.ed input{width:18px;height:18px}' +
+      'button{font:13px system-ui;padding:5px 12px;border-radius:6px;border:1px solid #555;background:#2e2e36;color:#e8e8ea}' +
+      '.msg{color:#4cd07d;margin-left:8px}</style>' +
+      '<h2>误判 ' + all.length + ' 条（最新在上）· 改完点保存</h2>';
     all.forEach(function (c) {
       var probs = (c.probs || []).map(function (p, i) {
         return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + ' ' + p.toFixed(2);
@@ -368,13 +373,27 @@
       var predBits = (c.pred || '').split('').map(function (v, i) {
         return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + (v === '2' ? '?' : v === '1' ? '✓' : '✗');
       }).join(' ');
-      var ansBits = c.answer ? (c.answer || '').split('').map(function (v, i) {
-        return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + (v === '1' ? '✓' : '✗');
-      }).join(' ') : '（未记录）';
-      html += '<div class="c"><div class="m">' + new Date(c.id).toLocaleString() + ' · ' + (c.kind || 'manual') +
-        '<br>模型：' + predBits + '<br>你选：' + ansBits +
-        '<br><span style="color:#7a7a85">' + probs + '</span></div><img src="' + c.img + '"></div>';
+      var ans = c.answer && c.answer.length === 6 ? c.answer : (c.pred || '000000').replace(/2/g, '1');
+      var boxes = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'].map(function (k, i) {
+        return '<label><input type="checkbox" value="' + k + '"' + (ans.charAt(i) === '1' ? ' checked' : '') + '>' + k + '</label>';
+      }).join('');
+      html += '<div class="c" id="c' + c.id + '">' +
+        '<div class="m">' + new Date(c.id).toLocaleString() + ' · <b id="k' + c.id + '">' + (c.kind || 'manual') + '</b>' +
+        '<br>模型：' + predBits +
+        '<br><span style="color:#6a6a75">' + probs + '</span></div>' +
+        '<div class="ed">' + boxes + '</div>' +
+        '<div><button onclick="saveCase(' + c.id + ')">保存</button> ' +
+        '<button onclick="delCase(' + c.id + ')">删除</button><span class="msg" id="m' + c.id + '"></span></div>' +
+        '<img src="' + c.img + '"></div>';
     });
+    html += '<scr' + 'ipt>' +
+      'var CL=["ts","ra","fs","rd","pp","aj"];' +
+      'function openDB(){return new Promise(function(res){var r=indexedDB.open("hv-pony-model",2);r.onsuccess=function(){res(r.result);};});}' +
+      'function readBits(id){var box=document.getElementById("c"+id);var b=CL.map(function(k){var e=box.querySelector("input[value="+JSON.stringify(k)+"]");return e&&e.checked?"1":"0";});return b.join("");}' +
+      'function kindOf(pred,ans){var hard=false,soft=false;for(var i=0;i<6;i++){var p=pred.charAt(i),a=ans.charAt(i);if(p==="2"){if(a!=="2")soft=true;}else if(p!==a)hard=true;}return hard?"hard":(soft?"soft":"ok");}' +
+      'function saveCase(id){var ans=readBits(id);openDB().then(function(db){return new Promise(function(res){var t=db.transaction("mistakes","readwrite").objectStore("mistakes").get(id);t.onsuccess=function(){var rec=t.result;if(!rec){res(null);return;}rec.answer=ans;rec.kind=kindOf(rec.pred||"",ans);var p=db.transaction("mistakes","readwrite").objectStore("mistakes").put(rec);p.onsuccess=function(){res(rec.kind);};};});}).then(function(k){if(k){document.getElementById("k"+id).textContent=k;document.getElementById("m"+id).textContent="已保存（"+k+"）";}});}' +
+      'function delCase(id){if(!confirm("删除这条记录？"))return;openDB().then(function(db){var t=db.transaction("mistakes","readwrite").objectStore("mistakes").delete(id);t.onsuccess=function(){var e=document.getElementById("c"+id);if(e)e.remove();};});}' +
+      '</scr' + 'ipt>';
     var objUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     window.open(objUrl, '_blank');
     setTimeout(function () { URL.revokeObjectURL(objUrl); }, 60000);

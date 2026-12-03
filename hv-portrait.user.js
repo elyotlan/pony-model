@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.81
+// @version      0.9.84
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1379,6 +1379,20 @@ html.hvm.hvm-eqselect #equiplist { flex:0 0 auto !important; height:60dvh !impor
 
 /* native exp bar fill is 0..1234px; scale it to the container width */
 html.hvm #expbar { max-width:100% !important; }
+
+
+
+/* reserve HVUT bottom bar height so page buttons are not covered */
+html.hvm:not(.hvm-fighting) #csp {
+  padding-bottom: calc(var(--hvm-bottom) + env(safe-area-inset-bottom,0px) + var(--hvm-hvut-bottom,0px) + 12px) !important;
+}
+html.hvm #popup_box {
+  bottom: calc(var(--hvm-bottom) + env(safe-area-inset-bottom,0px) + var(--hvm-hvut-bottom,0px) + 6px) !important;
+}
+html.hvm #hvm-modal > div {
+  bottom: calc(var(--hvm-bottom) + env(safe-area-inset-bottom,0px) + var(--hvm-hvut-bottom,0px) + 8px) !important;
+}
+
 
 /* riddle: keep options above the image, anchored to the bottom */
 html.hvm #riddlemid {

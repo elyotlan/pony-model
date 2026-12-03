@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.0
+// @version 5.1
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
 // @downloadURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
@@ -45,6 +45,10 @@
   var busy = false;
   var failSrc = '', failAt = 0;
   var lastProbs = null, lastPred = '';
+  var lastSavedId = 0;
+  var savedSrcs = {};
+  var autoSoft = true;
+  var softMenuId = null;
   var toolsEl = null, saveBtn = null, expBtn = null, mistakeCount = 0;
 
   function sleep(ms) {
@@ -253,6 +257,42 @@
     return b;
   }
 
+  // ============ 答案读取 / 差异比较 ============
+  function readAnswer() {
+    var inputs = document.querySelectorAll('input[name="riddleanswer[]"]');
+    if (!inputs.length) return '';
+    var bits = ['0', '0', '0', '0', '0', '0'];
+    inputs.forEach(function (inp) {
+      var i = CLASSES.indexOf((inp.value || '').toLowerCase());
+      if (i >= 0) bits[i] = inp.checked ? '1' : '0';
+    });
+    var out = bits.join('');
+    return out === '000000' ? '' : out;   // 全空视为还没勾
+  }
+
+  function bitDiff(pred, answer) {
+    var hard = false, soft = false, detail = [];
+    for (var i = 0; i < 6; i++) {
+      var p = pred.charAt(i), a = answer.charAt(i);
+      if (p === '2') {
+        if (a !== '2') { soft = true; detail.push(CLASSES[i] + ':pred2->ans' + a); }
+      } else if (p !== a) {
+        hard = true; detail.push(CLASSES[i] + ':pred' + p + '->ans' + a);
+      }
+    }
+    return { hard: hard, soft: soft, detail: detail };
+  }
+
+  async function backfillAnswer(id, ans) {
+    var all = await idbAll(MISTAKE_STORE);
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id === id) {
+        if (!all[i].answer) { all[i].answer = ans; idbPut(MISTAKE_STORE, all[i]); }
+        return;
+      }
+    }
+  }
+
   // ============ 误判保存 ============
   function fmtTime() {
     var d = new Date();
@@ -280,14 +320,20 @@
     if (!lastProbs) { setStatus('还没有识别结果，先等识别完成', '#c00'); return; }
     var dataUrl = captureFull();
     if (!dataUrl) { setStatus('取图失败，无法保存', '#c00'); return; }
+    var src = (pickImg() || {}).src || '';
     var rec = {
       id: Date.now(),
       time: new Date().toISOString(),
-      src: (pickImg() || {}).src || '',
+      kind: 'manual',
+      src: src,
       probs: lastProbs,
       pred: lastPred,
+      answer: readAnswer(),
+      diff: [],
       img: dataUrl
     };
+    lastSavedId = rec.id;
+    if (src) savedSrcs[src] = 1;
     var ok = await idbPut(MISTAKE_STORE, rec);
     await refreshMistakeCount();
     setStatus(ok ? ('已存误判，共 ' + mistakeCount + ' 张') : '保存失败', ok ? '#2c7' : '#c00');
@@ -319,8 +365,15 @@
       var probs = (c.probs || []).map(function (p, i) {
         return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + ' ' + p.toFixed(2);
       }).join(' · ');
-      html += '<div class="c"><div class="m">' + new Date(c.id).toLocaleString() +
-        '<br>' + probs + '</div><img src="' + c.img + '"></div>';
+      var predBits = (c.pred || '').split('').map(function (v, i) {
+        return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + (v === '2' ? '?' : v === '1' ? '✓' : '✗');
+      }).join(' ');
+      var ansBits = c.answer ? (c.answer || '').split('').map(function (v, i) {
+        return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + (v === '1' ? '✓' : '✗');
+      }).join(' ') : '（未记录）';
+      html += '<div class="c"><div class="m">' + new Date(c.id).toLocaleString() + ' · ' + (c.kind || 'manual') +
+        '<br>模型：' + predBits + '<br>你选：' + ansBits +
+        '<br><span style="color:#7a7a85">' + probs + '</span></div><img src="' + c.img + '"></div>';
     });
     var objUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     window.open(objUrl, '_blank');
@@ -351,12 +404,26 @@
     }
   }
 
+  function registerSoftMenu() {
+    if (typeof GM_registerMenuCommand !== 'function') return;
+    if (softMenuId !== null && typeof GM_unregisterMenuCommand === 'function') {
+      try { GM_unregisterMenuCommand(softMenuId); } catch (e) {}
+    }
+    softMenuId = GM_registerMenuCommand('自动存黄色：' + (autoSoft ? '开' : '关'), function () {
+      autoSoft = !autoSoft;
+      try { localStorage.setItem('hvpony.autosoft', autoSoft ? '1' : '0'); } catch (e) {}
+      registerSoftMenu();
+      setStatus('自动存黄色：' + (autoSoft ? '开' : '关'), '#2c7');
+    });
+  }
+
   function registerMenu() {
     if (typeof GM_registerMenuCommand !== 'function') return;
     GM_registerMenuCommand('查看误判', function () { viewMistakes(); });
     GM_registerMenuCommand('导出误判', function () { exportMistakes(); });
     GM_registerMenuCommand('清空误判', function () { clearMistakes(); });
     GM_registerMenuCommand('更新模型', function () { updateModel(); });
+    registerSoftMenu();
   }
 
   function ensureTools(host) {
@@ -481,6 +548,41 @@
     }
     run();
   }
+
+  try {
+    var sv = localStorage.getItem('hvpony.autosoft');
+    if (sv === '0') autoSoft = false;
+  } catch (e) {}
+
+  document.addEventListener('submit', function (e) {
+    if (!e.target || e.target.id !== 'riddleform') return;
+    var ans = readAnswer();
+    if (!ans) return;
+    if (lastSavedId) { backfillAnswer(lastSavedId, ans); lastSavedId = 0; }
+    if (!lastPred) return;
+    var d = bitDiff(lastPred, ans);
+    if (!d.hard && !d.soft) return;
+    if (!d.hard && !autoSoft) return;
+    var img = pickImg();
+    var src = img ? (img.getAttribute('src') || '') : '';
+    if (src && savedSrcs[src]) return;
+    var dataUrl = captureFull();
+    if (!dataUrl) return;
+    var rec = {
+      id: Date.now(),
+      time: new Date().toISOString(),
+      kind: d.hard ? 'hard' : 'soft',
+      src: src,
+      probs: lastProbs,
+      pred: lastPred,
+      answer: ans,
+      diff: d.detail,
+      img: dataUrl
+    };
+    idbPut(MISTAKE_STORE, rec);
+    if (src) savedSrcs[src] = 1;
+    setStatus((d.hard ? '已自动存误判（模型判错）' : '已自动存边界样本（黄色）'), '#2c7');
+  }, true);
 
   registerMenu();
 

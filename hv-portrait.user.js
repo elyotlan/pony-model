@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.84
+// @version      0.9.86
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1409,6 +1409,32 @@ html.hvm #riddlemid {
   box-sizing: border-box !important;
 }
 html.hvm #riddlemid #riddleform { width: 100% !important; }
+
+/* battle completion: below battle log, above monster residue, full width flow */
+html.hvm #battle_left { order: 1 !important; }
+html.hvm #battle_right { order: 3 !important; }
+html.hvm #battle_main > #pane_completion.hvm-show {
+  position: static !important;
+  order: 2 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  margin: 8px 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+html.hvm #battle_main > #pane_completion.hvm-show #btcp {
+  position: static !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
 `;
 (function () {
   'use strict';
@@ -1924,6 +1950,15 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
   function hvmPersonaData() {
     try { return JSON.parse(localStorage.getItem(hvmPersonaStoreKey()) || '{}') || {}; } catch (e) { return {}; }
   }
+  function updatePersonaProxyLabel() {
+    var b = document.getElementById('hvm-persona-proxy');
+    if (!b) return;
+    var data = hvmPersonaData();
+    var p = Number(data.pset || 0), e = Number(data.eset || 0);
+    var name = data[p] && data[p][e] && data[p][e].name;
+    var label = name || (e ? ('Set ' + e) : '套装');
+    if (label && b.textContent !== label) b.textContent = label;
+  }
   function closePersonaSetPicker() {
     if (hvmPersonaPicker && hvmPersonaPicker.parentNode) hvmPersonaPicker.parentNode.removeChild(hvmPersonaPicker);
     hvmPersonaPicker = null;
@@ -2099,10 +2134,6 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
       }, 100);
     }, true);
     native.appendChild(b);
-    setInterval(function () {
-      var t = personaSetLabel();
-      if (t && b.textContent !== t) b.textContent = t;
-    }, 2000);
     document.addEventListener('click', function (e) {
       var m = document.querySelector('.hvut-top-sub.hvm-persona-open');
       if (!m) return;
@@ -2373,40 +2404,21 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
   function setupCompletion() {
     var el = document.getElementById('pane_completion');
     if (!el) return;
-    if (el.parentElement !== document.body) document.body.appendChild(el);
-    function positionCompletion() {
-      if (!el.classList.contains('hvm-show')) return;
-      el.style.setProperty('position', 'static', 'important');
-      el.style.setProperty('left', 'auto', 'important');
-      el.style.setProperty('right', 'auto', 'important');
-      el.style.setProperty('top', 'auto', 'important');
-      el.style.setProperty('bottom', 'auto', 'important');
-      el.style.setProperty('width', 'auto', 'important');
-      el.style.setProperty('height', 'auto', 'important');
-      el.style.setProperty('max-height', 'none', 'important');
-      el.style.setProperty('overflow', 'visible', 'important');
-      el.style.setProperty('margin', '10px 8px 24px', 'important');
-      el.style.setProperty('z-index', '2600', 'important');
-    }
     function sync() {
       var btcp = el.querySelector('#btcp');
       var hidden = (el.style.display === 'none') || (btcp && (btcp.style.display === 'none' || btcp.style.visibility === 'hidden'));
       var has = !hidden && ((el.textContent || '').trim().length > 0 || !!el.querySelector('img, table, button, a, div'));
       el.classList.toggle('hvm-show', has);
-      if (has) {
-        if (el.parentElement !== document.body) document.body.appendChild(el);
-        positionCompletion();
+      if (has) placeBattleCompletion();
+      if (btcp && !btcp._hvmCompObs) {
+        btcp._hvmCompObs = new MutationObserver(sync);
+        btcp._hvmCompObs.observe(btcp, { attributes: true, attributeFilter: ['style', 'class'] });
       }
     }
-    window.addEventListener('scroll', positionCompletion, { passive: true });
-    window.addEventListener('resize', positionCompletion);
     sync();
-    setInterval(function () {
-      if (el.classList.contains('hvm-show') && el.parentElement !== document.body) document.body.appendChild(el);
-    }, 600);
     if (!el._hvmObs) {
       el._hvmObs = new MutationObserver(sync);
-      el._hvmObs.observe(el, { childList: true, subtree: true, characterData: true });
+      el._hvmObs.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
     }
   }
 
@@ -2844,6 +2856,16 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
       hvmPromotedOverlays.push(rec);
     }
   }
+  function placeBattleCompletion() {
+    var comp = document.getElementById('pane_completion');
+    var main = document.getElementById('battle_main');
+    var left = document.getElementById('battle_left');
+    if (!comp || !main || !left) return;
+    if (!comp.classList.contains('hvm-show')) return;
+    if (comp.parentElement !== main || comp.previousElementSibling !== left) {
+      main.insertBefore(comp, left.nextSibling);
+    }
+  }
   function markMailNative() {
     var mail = document.getElementById('mmail_outer');
     if (!mail) return;
@@ -2899,7 +2921,6 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
       });
     }
     patchCards();
-    setInterval(patchCards, 250);
     var pane = document.getElementById('pane_monster');
     if (pane) new MutationObserver(patchCards).observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ['onclick'] });
   }
@@ -2932,6 +2953,60 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
       document.documentElement.style.setProperty('--hvm-hvut-bottom', h + 'px');
     }
   }
+  var hvmSyncQueued = false;
+  var hvmDocObs = null;
+  var hvmSizeObs = null;
+  var hvmSizeSeen = typeof WeakSet === 'function' ? new WeakSet() : null;
+  function hvmObserveSizes() {
+    if (!hvmSizeObs || !hvmSizeSeen) return;
+    ['csp', 'mainpane', 'battle_main', 'battle_left', 'battle_right', 'pane_log', 'pane_monster', 'expbar', 'hvut-bottom', 'pane_completion'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && !hvmSizeSeen.has(el)) { hvmSizeSeen.add(el); hvmSizeObs.observe(el); }
+    });
+  }
+  function hvmSyncNow() {
+    hvmObserveSizes();
+    if (document.getElementById('pane_completion')) setupCompletion();
+    placeBattleCompletion();
+    setupExpBarFix();
+    setupPaperDollPinch();
+    setupRiddleZoom();
+    ensureHvutBottom();
+    updateMailBadge();
+    markMailNative();
+    promoteOverlays();
+    syncOffscreenScroll();
+    ensureMonsterSlots();
+    fixSkillPanes();
+    fixMessageBoxes();
+    updateFighting();
+    guardDebuffs();
+    groupEffectDurations();
+    setupBattleObserver();
+    buildBattleNav();
+    updateEncounter();
+    updatePersonaProxyLabel();
+    if (!document.getElementById('hvm-gear-proxy') || !document.getElementById('hvm-persona-proxy')) moveNativeTop();
+    if (document.querySelector('.hv-tip')) clampHvTips();
+    if (document.getElementById('riddleform') || document.getElementById('riddlemaster')) forceFit();
+  }
+  function hvmQueueSync() {
+    if (hvmSyncQueued) return;
+    hvmSyncQueued = true;
+    requestAnimationFrame(function () {
+      hvmSyncQueued = false;
+      hvmSyncNow();
+    });
+  }
+  function hvmStartObservers() {
+    hvmDocObs = new MutationObserver(hvmQueueSync);
+    hvmDocObs.observe(document.documentElement, { childList: true, subtree: true });
+    if (window.ResizeObserver) {
+      hvmSizeObs = new ResizeObserver(hvmQueueSync);
+    }
+    window.addEventListener('resize', hvmQueueSync, { passive: true });
+    window.addEventListener('orientationchange', hvmQueueSync, { passive: true });
+  }
   function onReady() {
     if (!hvmBaseReady) { setTimeout(onReady, 150); return; }
     if (!document.body) return;
@@ -2939,21 +3014,13 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
     readStatus();
     buildShell();
     updateMailBadge();
-    setInterval(updateMailBadge, 5000);
     hideOriginals();
-    setInterval(clampHvTips, 900);
-    setInterval(syncOffscreenScroll, 1000);
-    setInterval(promoteOverlays, 500);
-    setInterval(markMailNative, 1000);
     ensureHvutBottom();
-    setInterval(ensureHvutBottom, 800);
+    placeBattleCompletion();
     setupExpBarFix();
-    setInterval(setupExpBarFix, 1000);
     setupMonsterClickGuard();
     setupPaperDollPinch();
-    setInterval(setupPaperDollPinch, 900);
     setupRiddleZoom();
-    setInterval(setupRiddleZoom, 800);
     setupAttrStep();
     applyGlobalZoom(getZoomPct());
     window.addEventListener('resize', function () { applyGlobalZoom(); });
@@ -2964,19 +3031,12 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
     setupActionLabels();
     fixSkillPanes();
     ensureMonsterSlots();
-    setInterval(function () { if (document.getElementById('riddleform') || document.getElementById('riddlemaster')) forceFit(); }, 1200);
     if (page.s === 'Bazaar' && page.ss === 'am') document.documentElement.classList.add('hvm-armory');
     if (page.s === 'Character' && page.ss === 'eq' && /[?&]equip_slot=/.test(location.search)) document.documentElement.classList.add('hvm-eqselect');
     if (page.s === 'Battle' && page.ss === 'iw') document.documentElement.classList.add('hvm-itemworld');
     if (page.s === 'Bazaar' && page.ss === 'ml' && /[?&]slot=\d+/.test(location.search)) document.documentElement.classList.add('hvm-ml-detail');
-    setInterval(function () {
-      if (!document.getElementById('hvm-gear-proxy') || !document.getElementById('hvm-persona-proxy')) moveNativeTop();
-    }, 2000);
-    setInterval(fixSkillPanes, 600);
-    setInterval(ensureMonsterSlots, 800);
     setupBattleObserver();
     fixMessageBoxes();
-    setInterval(fixMessageBoxes, 700);
     groupEffectDurations();
     fitPaperDoll();
     forceFit();
@@ -2994,7 +3054,8 @@ html.hvm #riddlemid #riddleform { width: 100% !important; }
     setTimeout(function () { moveNativeTop(); fixAbilitySpecialSlots(); raiseStyle(); fixFloats(); forceFit(); }, 4000);
     window.addEventListener('pageshow', function () { forceFit(); setTimeout(forceFit, 150); });
     window.addEventListener('load', function () { forceFit(); setTimeout(forceFit, 150); });
-    setInterval(updateEncounter, 1500);
+    hvmStartObservers();
+    hvmQueueSync();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);

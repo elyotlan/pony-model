@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.2
+// @version 5.3
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
-// @downloadURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
-// @updateURL https://raw.githubusercontent.com/elyotlan/pony-model/main/hv-pony-assist.user.js
+// @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
+// @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
 // @grant GM_xmlhttpRequest
 // @grant GM_registerMenuCommand
 // @connect cdn.jsdelivr.net
@@ -21,8 +21,8 @@
   // ============ 配置 ============
   var MODEL_TAG = 'v5';
   var MODEL_URLS = [
-    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/model_v5_fp32.onnx',
-    'https://raw.githubusercontent.com/elyotlan/pony-model/main/model_v5_fp32.onnx'
+    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/models/model_v5_fp32.onnx',
+    'https://raw.githubusercontent.com/elyotlan/pony-model/main/models/model_v5_fp32.onnx'
   ];
   var CLASSES = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'];
   var NAMES = { ts: 'Twilight', ra: 'Rarity', fs: 'Fluttershy', rd: 'Rainbow', pp: 'Pinkie', aj: 'Applejack' };

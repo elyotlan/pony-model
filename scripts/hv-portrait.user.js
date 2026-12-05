@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.87
+// @version      0.9.88
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -12,6 +12,8 @@
 // @exclude      *://hentaiverse.org/isekai/equip/*
 // @exclude      *://alt.hentaiverse.org/isekai/equip/*
 // @run-at       document-start
+// @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-portrait.user.js
+// @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-portrait.user.js
 // @grant        none
 // ==/UserScript==
 

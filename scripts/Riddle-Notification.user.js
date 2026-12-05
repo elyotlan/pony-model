@@ -1,19 +1,19 @@
 // ==UserScript==
-// @name HV Riddle Notification (PLUS)
+// @name HV小马提醒
 // @namespace hv-riddle-notify
-// @version 4.34-plus
+// @version 4.38-plus
 // @description 小马提醒、防息屏、黑屏省电、胜利结算自动亮屏 + RE 倒计时内置计时和音频保活；倒计时用系统通知常驻显示剩余分钟；控制框在战斗页或 #attr_table 加点页显示
 // @match *://*.hentaiverse.org/*
 // @grant none
 // @run-at document-end
 // @noframes
-// @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/HV%20Riddle%20Notification.js
-// @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/HV%20Riddle%20Notification.js
+// @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/Riddle-Notification.user.js
+// @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/Riddle-Notification.user.js
 // ==/UserScript==
 
 (function () {
     'use strict';
-    console.log('[RiddleNotify] 4.34-plus loaded');
+    console.log('[HV小马提醒] 4.38-plus loaded');
 
     const CFG = {
         pollInterval: 2000, flashTitle: true, flashInterval: 800,
@@ -34,6 +34,17 @@
     ];
     const RIDDLE_WAVE = 'sine';
     const RE_WAVE = 'triangle';
+    // 可选提示音，默认关闭
+    const SOUND_ON_LAYER = false;       // 每过一层 / 下一轮
+    const SOUND_ON_BATTLE_END = false;  // 战斗彻底结束
+    const LAYER_TONE = [
+        { f: 880.00, t: 0.00, d: 0.12, v: 0.35 },
+    ];
+    const BATTLE_END_TONE = [
+        { f: 523.25, t: 0.00, d: 0.20, v: 0.40 },
+        { f: 392.00, t: 0.24, d: 0.35, v: 0.40 },
+    ];
+
 
     /* ============ RE 倒计时/保活 状态 ============ */
     const UI_MS = 1000; // 纯计算刷新（label / 倒计时通知 / 媒体标题），不扫 DOM
@@ -205,6 +216,14 @@
         });
     }
     function playRingtone() { playTone(RIDDLE_TONE, RIDDLE_WAVE); }
+    function playLayerTone() {
+        if (!audioUnlocked) return;
+        playTone(LAYER_TONE, 'sine');
+    }
+    function playBattleEndTone() {
+        if (!audioUnlocked) return;
+        playTone(BATTLE_END_TONE, 'triangle');
+    }
 
     // ============ 音频保活（只在有倒计时时开） ============
     // 为什么用「和倒计时一样长的 <audio>」而不是 Web Audio 振荡器：
@@ -781,12 +800,31 @@
         setInterval(() => handleBattleState(getJpxBattleState()), 600);
     }
 
+    let layerSeen = false;
+    function checkLayer() {
+        const btcp = document.querySelector('#btcp');
+        if (!btcp) { layerSeen = false; return; }
+        const hidden = btcp.style.visibility === 'hidden' || btcp.style.display === 'none';
+        if (hidden) { layerSeen = false; return; }
+        const finish = !!btcp.querySelector('img[src$="finishbattle.png"]');
+        const cont = !finish && !!btcp.querySelector('img[src*="continue"], img[src$="battlecontinue.png"]');
+        if (cont) {
+            if (!layerSeen) {
+                layerSeen = true;
+                if (SOUND_ON_LAYER) playLayerTone();
+            }
+        } else {
+            layerSeen = false;
+        }
+    }
+
     let finishSeen = false;
     function checkFinish() {
         const done = document.querySelector('#btcp img[src$="finishbattle.png"], img[src$="finishbattle.png"]');
         if (done) {
             if (!finishSeen) {
                 finishSeen = true;
+                if (SOUND_ON_BATTLE_END) playBattleEndTone();
                 if (isDarkMode) toggleDarkMode();
                 exitAuto('战斗结算 finishbattle');
             }
@@ -942,7 +980,9 @@
         }
     });
 
-    function restoreAudioOnGesture() {
+    function restoreAudioOnGesture(e) {
+        // 控制框里的点击交给按钮自己的 toggleAudioAndAuto 处理，避免先被全局手势恢复成 auto，再被按钮切成 manual
+        if (e && e.target && e.target.closest && e.target.closest('#__hv_ctrl_panel, #__hv_audio_toggle')) return;
         if (audioUnlocked) return;
         let wanted = false;
         try { wanted = sessionStorage.getItem('hvn_audio_unlocked') === '1'; } catch (e) {}
@@ -965,16 +1005,21 @@
     // ============ 启动 ============
     let checkQueued = false;
     function queueDomCheck() {
+        // 结算框可能被 JPX 立刻隐藏，先同步抓一次层间/结束状态
+        checkLayer();
+        checkFinish();
         if (checkQueued) return;
         checkQueued = true;
         requestAnimationFrame(function () {
             checkQueued = false;
             checkRiddle();
+            checkLayer();
             checkFinish();
             ensureJpxAboveOverlay();
         });
     }
     checkFinish();
+    checkLayer();
     checkRiddle();
     new MutationObserver(queueDomCheck).observe(document.documentElement, {
         childList: true,
@@ -983,7 +1028,7 @@
         attributeFilter: ['src', 'style', 'class']
     });
     // 兜底：极端情况下 observer 没覆盖到的节点
-    setInterval(function () { checkRiddle(); checkFinish(); }, CFG.pollInterval);
+    setInterval(function () { checkRiddle(); checkLayer(); checkFinish(); }, CFG.pollInterval);
     window.addEventListener('focus', () => { if (hasNotified) stopFlashTitle(); });
 
     // 1 秒一次：纯计算，不碰 DOM 树（label / 倒计时通知 / 媒体标题 / 面板显隐）

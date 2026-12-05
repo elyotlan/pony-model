@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.89
+// @version      0.9.90
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1467,6 +1467,14 @@ html.hvm #pane_completion #combat-records-use-table td {
   word-break: break-word !important;
 }
 html.hvm #pane_completion #combat-records-table { zoom: 1 !important; }
+
+/* only the stats box should be opaque; side gaps show the battle area underneath */
+html.hvm #mainpane > #pane_completion.hvm-show {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
 `;
 (function () {
   'use strict';

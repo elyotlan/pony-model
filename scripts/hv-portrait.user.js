@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.90
+// @version      0.9.91
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1474,6 +1474,30 @@ html.hvm #mainpane > #pane_completion.hvm-show {
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+}
+
+/* market HVUT side controls: keep buttons in flow above fixed bottom UI */
+html.hvm .hvut-mk-side {
+  position: static !important;
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: stretch !important;
+  gap: 4px !important;
+  margin: 4px 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+html.hvm .hvut-mk-side input {
+  position: static !important;
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 34px !important;
+  flex: 1 1 30% !important;
+  margin: 0 !important;
+  padding: 2px 6px !important;
+  box-sizing: border-box !important;
 }
 `;
 (function () {

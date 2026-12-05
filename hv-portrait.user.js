@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.86
+// @version      0.9.87
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1410,22 +1410,24 @@ html.hvm #riddlemid {
 }
 html.hvm #riddlemid #riddleform { width: 100% !important; }
 
-/* battle completion: below battle log, above monster residue, full width flow */
-html.hvm #battle_left { order: 1 !important; }
-html.hvm #battle_right { order: 3 !important; }
-html.hvm #battle_main > #pane_completion.hvm-show {
-  position: static !important;
-  order: 2 !important;
+/* battle completion: absolute below battle log, sibling of battle_main so JPX AJAX does not delete it */
+html.hvm #mainpane { position: relative !important; }
+html.hvm #mainpane > #pane_completion.hvm-show {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  top: 0;
   width: 100% !important;
   max-width: 100% !important;
   height: auto !important;
   max-height: none !important;
   overflow: visible !important;
-  margin: 8px 0 !important;
+  margin: 0 !important;
   padding: 0 !important;
+  z-index: 2500 !important;
   box-sizing: border-box !important;
 }
-html.hvm #battle_main > #pane_completion.hvm-show #btcp {
+html.hvm #mainpane > #pane_completion.hvm-show #btcp {
   position: static !important;
   width: 100% !important;
   max-width: 100% !important;
@@ -2858,14 +2860,22 @@ html.hvm #battle_main > #pane_completion.hvm-show #btcp {
   }
   function placeBattleCompletion() {
     var comp = document.getElementById('pane_completion');
-    var main = document.getElementById('battle_main');
-    var left = document.getElementById('battle_left');
-    if (!comp || !main || !left) return;
+    var main = document.getElementById('mainpane');
+    var log = document.getElementById('pane_log');
+    if (!comp || !main || !log) return;
     if (!comp.classList.contains('hvm-show')) return;
-    if (comp.parentElement !== main || comp.previousElementSibling !== left) {
-      main.insertBefore(comp, left.nextSibling);
-    }
+    if (comp.parentElement !== main) main.appendChild(comp);
+    var mr = main.getBoundingClientRect();
+    var lr = log.getBoundingClientRect();
+    var z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hvm-zoom')) || 1;
+    var top = Math.max(0, (lr.bottom - mr.top) / z);
+    comp.style.setProperty('position', 'absolute', 'important');
+    comp.style.setProperty('top', top + 'px', 'important');
+    comp.style.setProperty('left', '0px', 'important');
+    comp.style.setProperty('right', '0px', 'important');
+    comp.style.setProperty('width', '100%', 'important');
   }
+
   function markMailNative() {
     var mail = document.getElementById('mmail_outer');
     if (!mail) return;

@@ -17,6 +17,12 @@
 - 保留倒计时、音频保活、页面显隐等功能
 - 使用 MutationObserver 处理提醒与结束触发
 
+### Portrait UI 0.9.89
+
+- 结算区域收益统计按可用宽度等比缩放
+- 缩放范围 0.85–1.4
+- 表格和字号保留原始比例，不再压成固定 8–9px
+
 ### Portrait UI 0.9.88
 
 - 文件移动到 `scripts/hv-portrait.user.js`

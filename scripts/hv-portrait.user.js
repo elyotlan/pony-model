@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.88
+// @version      0.9.89
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1439,6 +1439,34 @@ html.hvm #mainpane > #pane_completion.hvm-show #btcp {
   margin: 0 !important;
   box-sizing: border-box !important;
 }
+
+/* completion stats: keep native proportions and scale with available width */
+html.hvm #pane_completion #btcp {
+  zoom: var(--hvm-stat-scale, 1);
+  box-sizing: border-box !important;
+}
+html.hvm #pane_completion #revenue-records-table,
+html.hvm #pane_completion #combat-records-table,
+html.hvm #pane_completion #combat-records-use-table {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+  font-size: 12px !important;
+}
+html.hvm #pane_completion #revenue-records-table th,
+html.hvm #pane_completion #revenue-records-table td,
+html.hvm #pane_completion #combat-records-table th,
+html.hvm #pane_completion #combat-records-table td,
+html.hvm #pane_completion #combat-records-use-table th,
+html.hvm #pane_completion #combat-records-use-table td {
+  font-size: 12px !important;
+  line-height: 1.3 !important;
+  padding: 3px 4px !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+}
+html.hvm #pane_completion #combat-records-table { zoom: 1 !important; }
 `;
 (function () {
   'use strict';
@@ -2871,6 +2899,17 @@ html.hvm #mainpane > #pane_completion.hvm-show #btcp {
     var lr = log.getBoundingClientRect();
     var z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hvm-zoom')) || 1;
     var top = Math.max(0, (lr.bottom - mr.top) / z);
+    var avail = main.clientWidth || 360;
+    var statScale = Math.max(0.85, Math.min(1.4, avail / 530));
+    comp.style.setProperty('--hvm-stat-scale', String(statScale));
+    var btcp = comp.querySelector('#btcp');
+    if (btcp) {
+      btcp.style.setProperty('zoom', String(statScale), 'important');
+      btcp.style.setProperty('width', (100 / statScale).toFixed(4) + '%', 'important');
+      btcp.style.setProperty('max-width', 'none', 'important');
+      btcp.style.setProperty('min-width', '0', 'important');
+      btcp.style.setProperty('margin', '0 auto', 'important');
+    }
     comp.style.setProperty('position', 'absolute', 'important');
     comp.style.setProperty('top', top + 'px', 'important');
     comp.style.setProperty('left', '0px', 'important');

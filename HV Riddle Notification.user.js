@@ -1,17 +1,19 @@
 // ==UserScript==
 // @name HV Riddle Notification (PLUS)
 // @namespace hv-riddle-notify
-// @version 4.32-plus
+// @version 4.35-plus
 // @description 小马提醒、防息屏、黑屏省电、胜利结算自动亮屏 + RE 倒计时内置计时和音频保活；倒计时用系统通知常驻显示剩余分钟；控制框在战斗页或 #attr_table 加点页显示
 // @match *://*.hentaiverse.org/*
 // @grant none
 // @run-at document-end
 // @noframes
+// @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/HV%20Riddle%20Notification.user.js
+// @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/HV%20Riddle%20Notification.user.js
 // ==/UserScript==
 
 (function () {
     'use strict';
-    console.log('[RiddleNotify] 4.32-plus loaded');
+    console.log('[RiddleNotify] 4.35-plus loaded');
 
     const CFG = {
         pollInterval: 2000, flashTitle: true, flashInterval: 800,
@@ -101,6 +103,58 @@
 
     // ============ 黑屏模式 ============
     let darkOverlay = null;
+    let darkWidgetRestore = null;
+
+    function firstStackingAncestor(el) {
+        let p = el && el.parentElement;
+        while (p && p !== document.body) {
+            const cs = getComputedStyle(p);
+            const z = cs.zoom;
+            if (cs.transform !== 'none' || cs.perspective !== 'none' ||
+                cs.filter !== 'none' || cs.contain !== 'none' ||
+                (cs.position !== 'static' && cs.zIndex !== 'auto') ||
+                (z && z !== 'normal' && z !== '1')) {
+                return p;
+            }
+            p = p.parentElement;
+        }
+        return null;
+    }
+
+    function ensureJpxAboveOverlay() {
+        if (!isDarkMode) return;
+        const widget = document.getElementById('ctrl-widget');
+        if (!widget) return;
+        widget.style.setProperty('z-index', '2147483641', 'important');
+        if (widget.parentElement === document.body) return;
+        if (!firstStackingAncestor(widget)) return;
+        if (!darkWidgetRestore || !darkWidgetRestore.parent.isConnected) {
+            darkWidgetRestore = {
+                parent: widget.parentElement,
+                next: widget.nextSibling,
+                z: widget.style.zIndex,
+                zp: widget.style.getPropertyPriority('z-index')
+            };
+        }
+        document.body.appendChild(widget);
+    }
+
+    function restoreJpxAfterDark() {
+        if (!darkWidgetRestore) return;
+        const rec = darkWidgetRestore;
+        darkWidgetRestore = null;
+        const widget = document.getElementById('ctrl-widget');
+        if (!widget) return;
+        if (rec.parent && rec.parent.isConnected) {
+            try {
+                rec.parent.insertBefore(widget, rec.next && rec.next.parentNode === rec.parent ? rec.next : null);
+            } catch (e) {
+                rec.parent.appendChild(widget);
+            }
+        }
+        if (rec.z) widget.style.setProperty('z-index', rec.z, rec.zp || '');
+        else widget.style.removeProperty('z-index');
+    }
 
     function toggleDarkMode() {
         isDarkMode = !isDarkMode;
@@ -115,24 +169,17 @@
             } else {
                 darkOverlay.style.display = 'block';
             }
-            const widget = document.getElementById('ctrl-widget');
-            if (widget) widget.style.setProperty('z-index', '2147483641', 'important');
+            ensureJpxAboveOverlay();
             if (btn) btn.textContent = '🌞';
         } else {
             if (darkOverlay) darkOverlay.style.display = 'none';
             if (btn) btn.textContent = '🌚';
+            restoreJpxAfterDark();
         }
     }
 
-    setInterval(() => {
-        if (!isDarkMode) return;
-        const widget = document.getElementById('ctrl-widget');
-        if (widget && widget.style.zIndex !== '2147483641') {
-            widget.style.setProperty('z-index', '2147483641', 'important');
-        }
-        const finishBattle = document.querySelector('img[src$="finishbattle.png"]');
-        if (finishBattle) toggleDarkMode();
-    }, 1000);
+    // 黑屏期间持续检查：AJAX 重建 #ctrl-widget 或改变父级时立即修正
+    setInterval(ensureJpxAboveOverlay, 1000);
 
     // ============ 音频 ============
     function ensureAudioCtx() {
@@ -669,6 +716,7 @@
         ready.then(() => {
             if (!audioUnlocked) {
                 audioUnlocked = true;
+                try { sessionStorage.setItem('hvn_audio_unlocked', '1'); } catch (e) {}
                 playRingtone();
                 if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
                 desiredState = 'auto';
@@ -734,11 +782,18 @@
     }
 
     let finishSeen = false;
-    setInterval(() => {
+    function checkFinish() {
         const done = document.querySelector('#btcp img[src$="finishbattle.png"], img[src$="finishbattle.png"]');
-        if (done) { if (!finishSeen) { finishSeen = true; exitAuto('战斗结算 finishbattle'); } }
-        else { finishSeen = false; }
-    }, 800);
+        if (done) {
+            if (!finishSeen) {
+                finishSeen = true;
+                if (isDarkMode) toggleDarkMode();
+                exitAuto('战斗结算 finishbattle');
+            }
+        } else {
+            finishSeen = false;
+        }
+    }
 
     // ============ 看门狗定时器 ============
     setInterval(() => {
@@ -887,10 +942,50 @@
         }
     });
 
+    function restoreAudioOnGesture(e) {
+        // 控制框里的点击交给按钮自己的 toggleAudioAndAuto 处理，避免先被全局手势恢复成 auto，再被按钮切成 manual
+        if (e && e.target && e.target.closest && e.target.closest('#__hv_ctrl_panel, #__hv_audio_toggle')) return;
+        if (audioUnlocked) return;
+        let wanted = false;
+        try { wanted = sessionStorage.getItem('hvn_audio_unlocked') === '1'; } catch (e) {}
+        if (!wanted) return;
+        const ctx = ensureAudioCtx();
+        if (!ctx) return;
+        ctx.resume().then(function () {
+            audioUnlocked = true;
+            desiredState = 'auto';
+            updateButtonUI();
+            updatePanelLabel();
+            playRingtone();
+        }).catch(function () {});
+        document.removeEventListener('pointerdown', restoreAudioOnGesture, true);
+        document.removeEventListener('keydown', restoreAudioOnGesture, true);
+    }
+    document.addEventListener('pointerdown', restoreAudioOnGesture, true);
+    document.addEventListener('keydown', restoreAudioOnGesture, true);
+
     // ============ 启动 ============
+    let checkQueued = false;
+    function queueDomCheck() {
+        if (checkQueued) return;
+        checkQueued = true;
+        requestAnimationFrame(function () {
+            checkQueued = false;
+            checkRiddle();
+            checkFinish();
+            ensureJpxAboveOverlay();
+        });
+    }
+    checkFinish();
     checkRiddle();
-    setInterval(checkRiddle, CFG.pollInterval); // 兜底；真正的即时检测靠下面的 MutationObserver
-    new MutationObserver(checkRiddle).observe(document.documentElement, { childList: true, subtree: true });
+    new MutationObserver(queueDomCheck).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src', 'style', 'class']
+    });
+    // 兜底：极端情况下 observer 没覆盖到的节点
+    setInterval(function () { checkRiddle(); checkFinish(); }, CFG.pollInterval);
     window.addEventListener('focus', () => { if (hasNotified) stopFlashTitle(); });
 
     // 1 秒一次：纯计算，不碰 DOM 树（label / 倒计时通知 / 媒体标题 / 面板显隐）

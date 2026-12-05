@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV Riddle Notification (PLUS)
 // @namespace    hv-riddle-notify
-// @version      4.5-plus
+// @version      4.50-plus
 // @description  小马提醒、防息屏、黑屏省电、胜利结算自动亮屏；适配 JPX-PLUS：控制框自动追踪 jpx 面板下方 + 基于 battle-state 的自动/手动判定；仅在最终结算(finishbattle)时退出自动；waiting 视为一种 auto 状态不退出，中途暂时性转手动仍自动续上
 // @match        *://*.hentaiverse.org/*
 // @grant        none

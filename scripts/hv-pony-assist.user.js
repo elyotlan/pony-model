@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.3
+// @version 5.4
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -50,6 +50,7 @@
   var autoSoft = true;
   var softMenuId = null;
   var toolsEl = null, saveBtn = null, expBtn = null, mistakeCount = 0;
+  var barEl = null;
 
   function sleep(ms) {
     return new Promise(function (r) { setTimeout(r, ms); });
@@ -167,19 +168,35 @@
     else setStatus('弹窗被拦截，长按图片可保存', '#c00');
   }
 
+  // 固定悬浮条：不占用谜题面板的任何布局空间
+  function ensureBar() {
+    if (barEl && barEl.isConnected) return barEl;
+    barEl = document.createElement('div');
+    barEl.id = '__hv_pony_bar';
+    var hvm = document.documentElement.classList.contains('hvm');
+    var bottom = hvm ? 'calc(78px + env(safe-area-inset-bottom))' : '8px';
+    barEl.style.cssText = 'position:fixed;left:8px;bottom:' + bottom + ';z-index:2147480000;' +
+      'display:flex;flex-direction:column;gap:4px;align-items:flex-start;' +
+      'background:rgba(250,246,238,.96);border:1px solid #5C0D11;border-radius:8px;' +
+      'padding:4px 8px;box-shadow:0 2px 8px rgba(0,0,0,.35);' +
+      'font:12px system-ui,sans-serif;color:#333;max-width:92vw;';
+    document.body.appendChild(barEl);
+    return barEl;
+  }
+
   function setStatus(txt, color) {
     if (!statusEl) {
       statusEl = document.createElement('div');
       statusEl.id = '__hv_pony_status';
-      statusEl.style.cssText = 'font:12px system-ui,sans-serif;padding:2px 6px;margin:4px 0;color:#333;cursor:pointer;';
+      statusEl.style.cssText = 'padding:1px 2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90vw;';
       statusEl.title = '点击查看模型实际看到的图';
       statusEl.addEventListener('click', function () { showInput(); });
     }
-    var host = document.getElementById('riddlemaster') || document.body;
-    if (!statusEl.isConnected) host.insertBefore(statusEl, host.firstChild);
+    var bar = ensureBar();
+    if (statusEl.parentElement !== bar) bar.appendChild(statusEl);
     statusEl.textContent = txt;
     statusEl.style.color = color || '#333';
-    ensureTools(host);
+    ensureTools();
   }
 
   function loadSession(force) {
@@ -445,11 +462,11 @@
     registerSoftMenu();
   }
 
-  function ensureTools(host) {
+  function ensureTools() {
     if (toolsEl && toolsEl.isConnected) return;
     toolsEl = document.createElement('div');
     toolsEl.id = '__hv_pony_tools';
-    toolsEl.style.cssText = 'font:12px system-ui,sans-serif;padding:2px 6px;display:flex;gap:8px;align-items:center;';
+    toolsEl.style.cssText = 'display:flex;gap:6px;align-items:center;';
     var mk = function (txt, fn) {
       var b = document.createElement('button');
       b.textContent = txt;
@@ -459,8 +476,7 @@
       return b;
     };
     saveBtn = mk('存误判', function () { saveMistake(); });
-    if (statusEl && statusEl.parentElement) statusEl.parentElement.insertBefore(toolsEl, statusEl.nextSibling);
-    else host.insertBefore(toolsEl, host.firstChild);
+    ensureBar().appendChild(toolsEl);
     refreshMistakeCount();
   }
 
@@ -490,14 +506,14 @@
       label.classList.add('__hv_pony_label');
       label.style.outline = '2px solid ' + color;
       label.style.outlineOffset = '2px';
+      label.style.position = 'relative';   // 只做定位上下文，不改变布局
       var badge = document.createElement('span');
       badge.className = '__hv_pony_badge';
       badge.textContent = (p * 100).toFixed(0) + '%';
-      badge.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;' +
-        'background:' + color + ';color:#000;font:11px/1.4 system-ui,sans-serif;font-weight:600;' +
-        'vertical-align:middle;';
-      // 放到 label 外面，避免压住名字
-      (label.parentElement || label).appendChild(badge);
+      badge.style.cssText = 'position:absolute;right:2px;top:50%;transform:translateY(-50%);' +
+        'padding:1px 5px;border-radius:8px;background:' + color + ';color:#000;' +
+        'font:10px/1.3 system-ui,sans-serif;font-weight:600;pointer-events:none;';
+      label.appendChild(badge);
     });
   }
 
@@ -562,7 +578,7 @@
   function check() {
     var riddle = document.getElementById('riddlemaster');
     if (!riddle) {
-      if (lastSrc) { clearMarks(); lastSrc = ''; if (statusEl) statusEl.remove(); }
+      if (lastSrc) { clearMarks(); lastSrc = ''; if (barEl) { barEl.remove(); barEl = null; } else if (statusEl) statusEl.remove(); }
       return;
     }
     run();

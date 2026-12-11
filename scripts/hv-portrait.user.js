@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.97
+// @version      0.9.98
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1507,6 +1507,27 @@ html.hvm .hvut-cfg-div footer {
   bottom: var(--hvm-cfg-footer-bottom, 0px) !important;
   z-index: 20 !important;
 }
+
+/* battle sidebar entry: only during actual combat */
+#hvm-battle-menu {
+  display: none;
+  position: fixed;
+  left: 8px;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  z-index: 3000;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #B9A98F;
+  border-radius: 8px;
+  background: #FBF8EC;
+  color: #5C0D11;
+  font: 700 17px/1 Verdana, "Microsoft YaHei", sans-serif;
+  box-shadow: 0 2px 6px rgba(0,0,0,.18);
+}
+html.hvm.hvm-fighting #hvm-battle-menu { display: flex; }
+html.hvm.hvm-fighting #hvm-drawer .hvm-panel { width: min(78vw, 320px); }
 `;
 (function () {
   'use strict';
@@ -1602,6 +1623,22 @@ html.hvm .hvut-cfg-div footer {
     else if (page.s === 'Battle') { page.kind = 'arena'; page.title = '战斗'; }
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+  function isBattlePage() {
+    return page.s === 'Battle' || page.kind === 'battle' || page.kind === 'arena' || page.kind === 'itemworld';
+  }
+  function zoomProfile() { return isBattlePage() ? 'battle' : 'normal'; }
+  function getZoomStore(profile) {
+    var key = STORE + '-zoom-rel:' + profile;
+    var v = null;
+    try { v = localStorage.getItem(key); } catch (e) {}
+    if (v === null && profile === 'battle') {
+      try { v = localStorage.getItem(STORE + '-zoom-rel:normal'); } catch (e) {}
+    }
+    if (v === null) {
+      try { v = localStorage.getItem(STORE + '-zoom-rel'); } catch (e) {}
+    }
+    return v;
+  }
   function basePrefix() { return location.pathname.indexOf('/isekai/') === 0 ? '/isekai' : ''; }
   function link(q) { return basePrefix() + '/?' + q; }
   function textOf(el) { return el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : ''; }
@@ -1706,6 +1743,14 @@ html.hvm .hvut-cfg-div footer {
     });
     document.body.appendChild(tabs);
 
+    var battleMenu = document.createElement('button');
+    battleMenu.id = 'hvm-battle-menu';
+    battleMenu.type = 'button';
+    battleMenu.setAttribute('aria-label', '战斗菜单');
+    battleMenu.textContent = '☰';
+    battleMenu.addEventListener('click', openDrawer);
+    document.body.appendChild(battleMenu);
+
     drawer = document.createElement('div');
     drawer.id = 'hvm-drawer';
     var worldName = /^\/isekai(\/|$)/.test(location.pathname) ? '异世界' : '主世界';
@@ -1726,7 +1771,8 @@ html.hvm .hvut-cfg-div footer {
   function openDrawer() {
     var htmlParts = '';
     var isIsekai = location.pathname.indexOf('/isekai/') === 0;
-    LINKS.forEach(function (g) {
+    var battleMode = document.documentElement.classList.contains('hvm-fighting');
+    if (!battleMode) LINKS.forEach(function (g) {
       htmlParts += '<h4>' + esc(g[0]) + '</h4>';
       g[1].forEach(function (l) {
         if (isIsekai && (l[1] === 's=Character&ss=tr' || l[1] === 's=Bazaar&ss=ml')) return;
@@ -1736,14 +1782,17 @@ html.hvm .hvut-cfg-div footer {
         htmlParts += '<a class="hvm-link" href="' + esc(href) + '">' + esc(l[0]) + '</a>';
       });
     });
-    var mc = getMailCount();
-    if (mc) htmlParts += '<a class="hvm-link hvm-mail-alert" href="' + esc(link('s=Bazaar&ss=mm')) + '">📭 莫古力邮局 <b>[' + esc(mc) + ']</b></a>';
+    if (!battleMode) {
+      var mc = getMailCount();
+      if (mc) htmlParts += '<a class="hvm-link hvm-mail-alert" href="' + esc(link('s=Bazaar&ss=mm')) + '">📭 莫古力邮局 <b>[' + esc(mc) + ']</b></a>';
+    }
     htmlParts += '<h4>工具</h4>';
     htmlParts += '<a class="hvm-link" href="' + (location.pathname.indexOf('/isekai/') === 0 ? '/' : '/isekai/') + '">' + (location.pathname.indexOf('/isekai/') === 0 ? '切换到永久区' : '切换到异世界') + '</a>';
     htmlParts += '<button class="hvm-link" type="button" data-act="reload">刷新页面</button>';
     htmlParts += '<button class="hvm-link" type="button" data-act="off">切换到横屏模式（原版）</button>';
     var z0 = getZoomPct();
-    htmlParts += '<h4>显示</h4><div class="hvm-zoom-control"><label>页面缩放 <output id="hvm-zoom-out">' + z0 + '%</output></label><input id="hvm-zoom-range" type="range" min="10" max="400" step="5" value="' + z0 + '"><button id="hvm-zoom-reset" type="button">重置 100（基准）</button><div class="hvm-zoom-note">100 = 基准 50% 视觉大小；范围 10–400</div></div>';
+    var zoomLabel = isBattlePage() ? '页面缩放（战斗页独立）' : '页面缩放（普通页共用）';
+    htmlParts += '<h4>显示</h4><div class="hvm-zoom-control"><label>' + zoomLabel + ' <output id="hvm-zoom-out">' + z0 + '%</output></label><input id="hvm-zoom-range" type="range" min="10" max="400" step="5" value="' + z0 + '"><button id="hvm-zoom-reset" type="button">重置 100（基准）</button><div class="hvm-zoom-note">100 = 基准 50% 视觉大小；范围 10–400</div></div>';
     var m0 = getMarginPx();
     htmlParts += '<div class="hvm-zoom-control"><label>左右边距 <output id="hvm-margin-out">' + m0 + 'px</output></label><input id="hvm-margin-range" type="range" min="0" max="200" step="2" value="' + m0 + '"><div class="hvm-zoom-note">单侧边距，0–200px</div></div>';
     htmlParts += '<div class="hvm-zoom-control"><label>布局宽度 <output id="hvm-layoutw-out">' + (getLayoutWidth() ? getLayoutWidth() + 'px' : '自动') + '</output></label><input id="hvm-layoutw-range" type="range" min="0" max="5" step="1" value="' + (function(){ var v = getLayoutWidth(); var i = [0,360,390,430,560,720].indexOf(v); return i < 0 ? 0 : i; })() + '"><div class="hvm-zoom-note">自动 / 360 / 390 / 430 / 560 / 720 CSS px</div></div>';
@@ -1774,12 +1823,12 @@ html.hvm .hvut-cfg-div footer {
       zr.oninput = function () {
         var v = parseInt(zr.value, 10) || 100;
         if (zo) zo.textContent = v + '%';
-        applyGlobalZoom(v);
+        applyGlobalZoom(v, true);
       };
     }
     var zreset = drawerBody.querySelector('#hvm-zoom-reset');
     if (zreset) zreset.onclick = function () {
-      applyGlobalZoom(100);
+      applyGlobalZoom(100, true);
       if (zr) zr.value = '100';
       if (zo) zo.textContent = '100%';
     };
@@ -2707,7 +2756,8 @@ html.hvm .hvut-cfg-div footer {
   }
   function getZoomPct() {
     var v = 100;
-    try { v = parseFloat(localStorage.getItem(STORE + '-zoom-rel') || '100'); } catch (e) {}
+    var raw = getZoomStore(zoomProfile());
+    try { v = parseFloat(raw == null ? '100' : raw); } catch (e) {}
     if (!isFinite(v)) v = 100;
     return Math.max(10, Math.min(400, v));
   }
@@ -2730,7 +2780,7 @@ html.hvm .hvut-cfg-div footer {
     var allowed = [360, 390, 430, 560, 720];
     return allowed.indexOf(v) >= 0 ? v : 0;
   }
-  function applyGlobalZoom(pct) {
+  function applyGlobalZoom(pct, persist) {
     if (pct == null) pct = getZoomPct();
     pct = Math.max(10, Math.min(400, Number(pct) || 100));
     var m = getMarginPx();
@@ -2750,7 +2800,9 @@ html.hvm .hvut-cfg-div footer {
       csp.style.setProperty('max-width', 'none', 'important');
       csp.style.setProperty('transform-origin', 'top left', 'important');
     }
-    try { localStorage.setItem(STORE + '-zoom-rel', String(pct)); } catch (e) {}
+    if (persist) {
+      try { localStorage.setItem(STORE + '-zoom-rel:' + zoomProfile(), String(pct)); } catch (e) {}
+    }
   }
   function fixMonsterBars() {
     var bars = document.querySelectorAll('#pane_monster .btm5 .chbd');

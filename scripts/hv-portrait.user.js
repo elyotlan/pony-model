@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.96
+// @version      0.9.97
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -449,7 +449,10 @@ html.hvm .itshop_pane table { width:100% !important; }
 html.hvm .itshop_pane td { font-size:10px !important; padding:2px 1px !important; }
 
 /* stamina range chip */
-#hvm-top .hvm-chip[data-act="stamina"] { flex-direction:column; gap:0; height:34px; line-height:1.05; }
+#hvm-top .hvm-chip[data-act="stamina"] { flex-direction:column; gap:1px; height:34px; line-height:1.05; padding:1px 6px; }
+#hvm-top .hvm-stamina-main { display:inline-flex; align-items:center; justify-content:center; gap:3px; min-height:20px; line-height:1; white-space:nowrap; }
+#hvm-top .hvm-stamina-icon { width:auto; height:auto; max-width:none; max-height:none; display:block; flex:0 0 auto; }
+#hvm-top .hvm-stamina-value { font:700 12px/1 Verdana,"Microsoft YaHei",sans-serif; }
 #hvm-top .hvm-range { position:static !important; inset:auto !important; display:block !important; border:0 !important; background:transparent !important; padding:0 !important; width:auto !important; font:700 9px/1 Verdana,"Microsoft YaHei",sans-serif !important; }
 
 
@@ -1637,13 +1640,43 @@ html.hvm .hvut-cfg-div footer {
     btn.classList.toggle('hvm-has-mail', !!n);
     btn.setAttribute('data-mail', n || '');
   }
+  var stIconObs = null, stIconWrap = null;
+  function setupStaminaIcon() {
+    var icon = document.querySelector('#hvm-top .hvm-stamina-icon');
+    var wrap = document.getElementById('stamina_readout');
+    if (!icon || !wrap) return;
+    function sync() {
+      var src = wrap.querySelector('img');
+      if (!src) {
+        icon.style.display = 'none';
+        icon.removeAttribute('src');
+        icon.removeAttribute('title');
+        return;
+      }
+      icon.src = src.src;
+      icon.title = src.title || '';
+      icon.style.display = 'block';
+    }
+    sync();
+    if (wrap !== stIconWrap) {
+      if (stIconObs) stIconObs.disconnect();
+      stIconWrap = wrap;
+      stIconObs = new MutationObserver(sync);
+      stIconObs.observe(wrap, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'title'] });
+    }
+  }
   function buildShell() {
     topBar = document.createElement('div');
     topBar.id = 'hvm-top';
     topBar.innerHTML = '<div class="hvm-in">' +
       '<button class="hvm-menu" type="button" aria-label="菜单">☰</button>' +
       '<div class="hvm-title">' + esc(page.title.split(' - ')[0]) + '</div>' +
-      '<button class="hvm-chip" type="button" data-act="stamina">⚡ <span></span></button>' +
+      '<button class="hvm-chip" type="button" data-act="stamina">' +
+        '<span class="hvm-stamina-main">' +
+          '<img class="hvm-stamina-icon" alt="" style="display:none">' +
+          '<span class="hvm-stamina-value"></span>' +
+        '</span>' +
+      '</button>' +
       '<button class="hvm-chip" type="button" data-act="level">Lv</button>' +
       '<div id="hvm-native"></div>' +
       '</div>';
@@ -1653,7 +1686,7 @@ html.hvm .hvut-cfg-div footer {
     var stChip = topBar.querySelector('[data-act="stamina"]');
     var lvChip = topBar.querySelector('[data-act="level"]');
     var stNum = /\d+/.exec(staminaText);
-    if (stNum) stChip.querySelector('span').textContent = stNum[0]; else stChip.style.display = 'none';
+    if (stNum) stChip.querySelector('.hvm-stamina-value').textContent = stNum[0]; else stChip.style.display = 'none';
     if (lvMatch) lvChip.textContent = lvMatch[0].replace(/\s+/g, ''); else lvChip.style.display = 'none';
     topBar.querySelector('[data-act="stamina"]').addEventListener('click', function () { if (!openHvutSub('stamina')) openStatus('stamina'); }, true);
     topBar.querySelector('[data-act="level"]').addEventListener('click', function () { if (!openHvutSub('level')) openStatus('level'); });
@@ -3084,6 +3117,7 @@ html.hvm .hvut-cfg-div footer {
     setupRiddleZoom();
     ensureHvutBottom();
     fixHvutConfigFooter();
+    setupStaminaIcon();
     updateMailBadge();
     markMailNative();
     promoteOverlays();
@@ -3157,6 +3191,7 @@ html.hvm .hvut-cfg-div footer {
     applyGlobalZoom(getZoomPct());
     window.addEventListener('resize', function () { applyGlobalZoom(); });
     moveNativeTop();
+    setupStaminaIcon();
     fixAbilitySpecialSlots();
     buildBattleNav();
     setupCompletion();

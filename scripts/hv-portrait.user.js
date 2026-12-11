@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.93
+// @version      0.9.94
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -450,7 +450,7 @@ html.hvm .itshop_pane td { font-size:10px !important; padding:2px 1px !important
 
 /* stamina range chip */
 #hvm-top .hvm-chip[data-act="stamina"] { flex-direction:column; gap:0; height:34px; line-height:1.05; }
-#hvm-top .hvm-range { display:block !important; border:0 !important; background:transparent !important; padding:0 !important; width:auto !important; font:700 9px/1 Verdana,"Microsoft YaHei",sans-serif !important; }
+#hvm-top .hvm-range { position:static !important; inset:auto !important; display:block !important; border:0 !important; background:transparent !important; padding:0 !important; width:auto !important; font:700 9px/1 Verdana,"Microsoft YaHei",sans-serif !important; }
 
 
 /* ===== ability v0.3.1 ===== */
@@ -2325,7 +2325,6 @@ html.hvm .hvut-cfg-div footer {
     var range = document.getElementById('stamina_range');
     var stChip = document.querySelector('#hvm-top .hvm-chip[data-act="stamina"]');
     if (range && stChip && !stChip.contains(range)) {
-      range.removeAttribute('style');
       range.className = 'hvm-range';
       stChip.appendChild(range);
       range.addEventListener('click', function (ev) { ev.stopPropagation(); });
@@ -3032,12 +3031,23 @@ html.hvm .hvut-cfg-div footer {
   function fixHvutConfigFooter() {
     var footer = document.querySelector('.hvut-cfg-div footer');
     if (!footer) return;
+    var cfg = footer.closest('.hvut-cfg-div');
+    if (!cfg) return;
     var zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hvm-zoom')) || 1;
-    var tabs = document.getElementById('hvm-tabs');
-    var tabsH = tabs && getComputedStyle(tabs).display !== 'none' ? (tabs.offsetHeight || 0) : 0;
-    var hvut = document.getElementById('hvut-bottom');
-    var hvutH = hvut && getComputedStyle(hvut).display !== 'none' ? (hvut.offsetHeight || 0) : 0;
-    var bottom = (tabsH + hvutH + 8) / zoom;
+    var bars = [];
+    ['hvm-tabs', 'hvut-bottom'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      bars.push(el.getBoundingClientRect());
+    });
+    var bottom = 0;
+    if (bars.length) {
+      var barTop = Math.min.apply(Math, bars.map(function (r) { return r.top; }));
+      var overlap = Math.max(0, cfg.getBoundingClientRect().bottom - barTop);
+      if (overlap > 0) bottom = (overlap + 8) / zoom;
+    }
     document.documentElement.style.setProperty('--hvm-cfg-footer-bottom', bottom.toFixed(2) + 'px');
   }
   var hvmHvutBottomH = -1;

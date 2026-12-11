@@ -2,6 +2,12 @@
 
 ## 2026-12-11
 
+### Portrait UI 0.9.93
+
+- 修复 HVUT 设置页底部保存按钮被固定底栏遮挡
+- sticky footer 按 hvm-tabs 和 hvut-bottom 高度动态抬高
+- 计算考虑 #csp 的 zoom，窗口变化时重新同步
+
 ### Riddle-Notification 4.41
 
 - 删除任意点击解锁音频的逻辑

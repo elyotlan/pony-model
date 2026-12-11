@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.92
+// @version      0.9.93
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1496,6 +1496,12 @@ html.hvm .hvut-mk-side input {
   margin: 0 !important;
   padding: 2px 6px !important;
   box-sizing: border-box !important;
+}
+
+/* HVUT settings footer: keep sticky save buttons above fixed bottom bars */
+html.hvm .hvut-cfg-div footer {
+  bottom: var(--hvm-cfg-footer-bottom, 0px) !important;
+  z-index: 20 !important;
 }
 `;
 (function () {
@@ -3023,6 +3029,17 @@ html.hvm .hvut-mk-side input {
       if (isFinite(px0)) bar.style.setProperty('width', Math.max(0, Math.min(100, px0 / 1234 * 100)) + '%', 'important');
     }
   }
+  function fixHvutConfigFooter() {
+    var footer = document.querySelector('.hvut-cfg-div footer');
+    if (!footer) return;
+    var zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hvm-zoom')) || 1;
+    var tabs = document.getElementById('hvm-tabs');
+    var tabsH = tabs && getComputedStyle(tabs).display !== 'none' ? (tabs.offsetHeight || 0) : 0;
+    var hvut = document.getElementById('hvut-bottom');
+    var hvutH = hvut && getComputedStyle(hvut).display !== 'none' ? (hvut.offsetHeight || 0) : 0;
+    var bottom = (tabsH + hvutH + 8) / zoom;
+    document.documentElement.style.setProperty('--hvm-cfg-footer-bottom', bottom.toFixed(2) + 'px');
+  }
   var hvmHvutBottomH = -1;
   function ensureHvutBottom() {
     var b = document.getElementById('hvut-bottom');
@@ -3053,6 +3070,7 @@ html.hvm .hvut-mk-side input {
     setupPaperDollPinch();
     setupRiddleZoom();
     ensureHvutBottom();
+    fixHvutConfigFooter();
     updateMailBadge();
     markMailNative();
     promoteOverlays();

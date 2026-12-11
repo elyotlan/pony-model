@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.98
+// @version      0.9.99
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -816,10 +816,6 @@ html.hvm.hvm-fighting body { padding-bottom:8px !important; }
 
 
 /* active battle via CSS :has as well as JS class */
-html.hvm:has(#pane_monster .btm1) #hvm-battle-nav,
-html.hvm:has(#pane_monster .btm1) #hvm-tabs { display:none !important; }
-html.hvm:has(#pane_monster .btm1) { --hvm-bottom:0px !important; }
-html.hvm:has(#pane_monster .btm1) body { padding-bottom:8px !important; }
 
 
 /* ability bar segments must ignore label min-width */
@@ -1623,10 +1619,11 @@ html.hvm.hvm-fighting #hvm-drawer .hvm-panel { width: min(78vw, 320px); }
     else if (page.s === 'Battle') { page.kind = 'arena'; page.title = '战斗'; }
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
-  function isBattlePage() {
-    return page.s === 'Battle' || page.kind === 'battle' || page.kind === 'arena' || page.kind === 'itemworld';
+  function isFightingInBattle() {
+    return !!(document.getElementById('battle_main') &&
+      (document.querySelector('#pane_monster .btm1') || document.getElementById('quickbar')));
   }
-  function zoomProfile() { return isBattlePage() ? 'battle' : 'normal'; }
+  function zoomProfile() { return isFightingInBattle() ? 'battle' : 'normal'; }
   function getZoomStore(profile) {
     var key = STORE + '-zoom-rel:' + profile;
     var v = null;
@@ -1771,7 +1768,7 @@ html.hvm.hvm-fighting #hvm-drawer .hvm-panel { width: min(78vw, 320px); }
   function openDrawer() {
     var htmlParts = '';
     var isIsekai = location.pathname.indexOf('/isekai/') === 0;
-    var battleMode = document.documentElement.classList.contains('hvm-fighting');
+    var battleMode = isFightingInBattle();
     if (!battleMode) LINKS.forEach(function (g) {
       htmlParts += '<h4>' + esc(g[0]) + '</h4>';
       g[1].forEach(function (l) {
@@ -1791,7 +1788,7 @@ html.hvm.hvm-fighting #hvm-drawer .hvm-panel { width: min(78vw, 320px); }
     htmlParts += '<button class="hvm-link" type="button" data-act="reload">刷新页面</button>';
     htmlParts += '<button class="hvm-link" type="button" data-act="off">切换到横屏模式（原版）</button>';
     var z0 = getZoomPct();
-    var zoomLabel = isBattlePage() ? '页面缩放（战斗页独立）' : '页面缩放（普通页共用）';
+    var zoomLabel = isFightingInBattle() ? '页面缩放（战斗页独立）' : '页面缩放（普通页共用）';
     htmlParts += '<h4>显示</h4><div class="hvm-zoom-control"><label>' + zoomLabel + ' <output id="hvm-zoom-out">' + z0 + '%</output></label><input id="hvm-zoom-range" type="range" min="10" max="400" step="5" value="' + z0 + '"><button id="hvm-zoom-reset" type="button">重置 100（基准）</button><div class="hvm-zoom-note">100 = 基准 50% 视觉大小；范围 10–400</div></div>';
     var m0 = getMarginPx();
     htmlParts += '<div class="hvm-zoom-control"><label>左右边距 <output id="hvm-margin-out">' + m0 + 'px</output></label><input id="hvm-margin-range" type="range" min="0" max="200" step="2" value="' + m0 + '"><div class="hvm-zoom-note">单侧边距，0–200px</div></div>';
@@ -2613,8 +2610,7 @@ html.hvm.hvm-fighting #hvm-drawer .hvm-panel { width: min(78vw, 320px); }
 
 
   function updateFighting() {
-    var fighting = !!(document.getElementById('battle_main') && (document.querySelector('#pane_monster .btm1') || document.getElementById('quickbar')));
-    document.documentElement.classList.toggle('hvm-fighting', fighting);
+    document.documentElement.classList.toggle('hvm-fighting', isFightingInBattle());
   }
 
   function guardDebuffs() {

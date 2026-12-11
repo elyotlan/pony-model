@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.94
+// @version      0.9.95
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1328,7 +1328,8 @@ html.hvm #table_skills tr:has(td[colspan]), html.hvm #table_magic tr:has(td[cols
 html.hvm #table_skills td.bts, html.hvm #table_skills td.btsp, html.hvm #table_magic td.bts, html.hvm #table_magic td.btsp { display:block !important; width:100% !important; height:auto !important; min-height:36px !important; padding:5px 4px !important; border:1px solid rgba(92,13,17,.18) !important; border-radius:6px !important; background:#FBF8EC !important; box-sizing:border-box !important; font-size:11px !important; line-height:1.25 !important; white-space:normal !important; }
 html.hvm #table_skills div.btsd, html.hvm #table_magic div.btsd { float:none !important; padding-left:0 !important; width:100% !important; text-align:left !important; }
 /* HV Stamina Range toast: follow the bottom bar instead of fixed top:720px */
-body > div:has(> #toastPane) { position:fixed !important; left:0 !important; right:0 !important; top:auto !important; bottom:calc(var(--hvm-bottom) + env(safe-area-inset-bottom,0px) + var(--hvm-hvut-bottom,0px)) !important; z-index:2300 !important; display:flex !important; align-items:flex-end !important; pointer-events:auto !important; }
+body > div:has(> #toastPane) { position:fixed !important; left:0 !important; right:0 !important; top:auto !important; bottom:calc(var(--hvm-bottom) + env(safe-area-inset-bottom,0px) + var(--hvm-hvut-bottom,0px)) !important; z-index:2300 !important; display:flex !important; align-items:flex-end !important; pointer-events:none !important; }
+body > div:has(> #toastPane) > * { pointer-events:auto !important; }
 #toastPane { max-height:calc(100dvh - var(--hvm-top) - var(--hvm-bottom) - var(--hvm-hvut-bottom,0px) - 16px) !important; overflow-y:auto !important; box-sizing:border-box !important; }
 /* bottom tabs: match the 46px top bar */
 #hvm-tabs a, #hvm-tabs button { gap:1px !important; font-size:9px !important; }
@@ -3067,10 +3068,12 @@ html.hvm .hvut-cfg-div footer {
   var hvmSizeSeen = typeof WeakSet === 'function' ? new WeakSet() : null;
   function hvmObserveSizes() {
     if (!hvmSizeObs || !hvmSizeSeen) return;
-    ['csp', 'mainpane', 'battle_main', 'battle_left', 'battle_right', 'pane_log', 'pane_monster', 'expbar', 'hvut-bottom', 'pane_completion'].forEach(function (id) {
+    ['csp', 'mainpane', 'battle_main', 'battle_left', 'battle_right', 'pane_log', 'pane_monster', 'expbar', 'hvut-bottom', 'hvm-tabs', 'pane_completion'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el && !hvmSizeSeen.has(el)) { hvmSizeSeen.add(el); hvmSizeObs.observe(el); }
     });
+    var cfgFooter = document.querySelector('.hvut-cfg-div footer');
+    if (cfgFooter && !hvmSizeSeen.has(cfgFooter)) { hvmSizeSeen.add(cfgFooter); hvmSizeObs.observe(cfgFooter); }
   }
   function hvmSyncNow() {
     hvmObserveSizes();
@@ -3165,6 +3168,8 @@ html.hvm .hvut-cfg-div footer {
     window.addEventListener('load', function () { forceFit(); setTimeout(forceFit, 150); });
     hvmStartObservers();
     hvmQueueSync();
+    setTimeout(hvmQueueSync, 300);
+    setTimeout(hvmQueueSync, 1000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);

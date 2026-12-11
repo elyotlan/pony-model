@@ -2,6 +2,13 @@
 
 ## 2026-12-11
 
+### Portrait UI 0.9.95
+
+- HVUT 设置页 footer 在底栏高度变化后重新计算位置
+- 观察 hvm-tabs、hvut-bottom 和 footer 尺寸变化，避免使用过期偏移
+- 空 toastPane 外层改为 pointer-events:none，不再拦截保存按钮点击
+- 节流后的延迟同步，等待底部栏布局稳定
+
 ### Portrait UI 0.9.94
 
 - HVUT 设置页 footer 改为按滚动容器与固定栏的实际重叠量抬高，避免浮到中间

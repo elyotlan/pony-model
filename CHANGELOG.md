@@ -2,6 +2,20 @@
 
 ## 2026-12-11
 
+### Riddle-Notification 4.41
+
+- 删除任意点击解锁音频的逻辑
+- 不再通过 sessionStorage 自动恢复音频
+- 保留音频按钮和 Alt+S 手动解锁
+- 首次解锁、手动→自动、自动→手动仍使用对应短音
+
+### Vision Assist 5.6
+
+- 状态条新增拖动把手，使用 Pointer Events + Pointer Capture
+- 拖动位置保存到 localStorage，刷新后恢复
+- 使用 visualViewport 做边界限制，不吸附边缘
+- 拖动超过 4px 才移动，不影响状态和存误判点击
+
 ### Riddle-Notification 4.40
 
 - 手动 → 自动切换播放三连音第一声

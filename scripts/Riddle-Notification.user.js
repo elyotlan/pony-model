@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV小马提醒
 // @namespace hv-riddle-notify
-// @version 4.40-plus
+// @version 4.41-plus
 // @description 小马提醒、防息屏、黑屏省电、胜利结算自动亮屏 + RE 倒计时内置计时和音频保活；倒计时用系统通知常驻显示剩余分钟；控制框在战斗页或 #attr_table 加点页显示
 // @match *://*.hentaiverse.org/*
 // @grant none
@@ -13,7 +13,7 @@
 
 (function () {
     'use strict';
-    console.log('[HV小马提醒] 4.40-plus loaded');
+    console.log('[HV小马提醒] 4.41-plus loaded');
 
     const CFG = {
         pollInterval: 2000, flashTitle: true, flashInterval: 800,
@@ -736,7 +736,6 @@
         ready.then(() => {
             if (!audioUnlocked) {
                 audioUnlocked = true;
-                try { sessionStorage.setItem('hvn_audio_unlocked', '1'); } catch (e) {}
                 playUnlockTone();
                 if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
                 desiredState = 'auto';
@@ -981,28 +980,6 @@
             if (!audioUnlocked) toggleAudioAndAuto();
         }
     });
-
-    function restoreAudioOnGesture(e) {
-        // 控制框里的点击交给按钮自己的 toggleAudioAndAuto 处理，避免先被全局手势恢复成 auto，再被按钮切成 manual
-        if (e && e.target && e.target.closest && e.target.closest('#__hv_ctrl_panel, #__hv_audio_toggle')) return;
-        if (audioUnlocked) return;
-        let wanted = false;
-        try { wanted = sessionStorage.getItem('hvn_audio_unlocked') === '1'; } catch (e) {}
-        if (!wanted) return;
-        const ctx = ensureAudioCtx();
-        if (!ctx) return;
-        ctx.resume().then(function () {
-            audioUnlocked = true;
-            desiredState = 'auto';
-            updateButtonUI();
-            updatePanelLabel();
-            playUnlockTone();
-        }).catch(function () {});
-        document.removeEventListener('pointerdown', restoreAudioOnGesture, true);
-        document.removeEventListener('keydown', restoreAudioOnGesture, true);
-    }
-    document.addEventListener('pointerdown', restoreAudioOnGesture, true);
-    document.addEventListener('keydown', restoreAudioOnGesture, true);
 
     // ============ 启动 ============
     let checkQueued = false;

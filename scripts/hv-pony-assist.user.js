@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.5
+// @version 5.6
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -168,9 +168,128 @@
     else setStatus('弹窗被拦截，长按图片可保存', '#c00');
   }
 
-  // 固定悬浮条：不占用谜题面板的任何布局空间
+  // 固定悬浮条：不占用谜题面板的任何布局空间；可拖动并记忆位置
+  var barGrip = null, barDrag = null, barClampRaf = null;
+  var BAR_POS_KEY = 'hvpony.barPosition';
+
+  function barViewport() {
+    var v = window.visualViewport;
+    return {
+      left: v ? v.offsetLeft : 0,
+      top: v ? v.offsetTop : 0,
+      width: v ? v.width : window.innerWidth,
+      height: v ? v.height : window.innerHeight
+    };
+  }
+
+  function placeBar(left, top) {
+    var v = barViewport(), margin = 8;
+    var w = barEl.offsetWidth || 0, h = barEl.offsetHeight || 0;
+    var maxLeft = v.left + Math.max(margin, v.width - w - margin);
+    var maxTop = v.top + Math.max(margin, v.height - h - margin);
+    var x = Math.max(v.left + margin, Math.min(maxLeft, left));
+    var y = Math.max(v.top + margin, Math.min(maxTop, top));
+    barEl.style.left = x + 'px';
+    barEl.style.top = y + 'px';
+    barEl.style.right = 'auto';
+    barEl.style.bottom = 'auto';
+    return { left: x, top: y };
+  }
+
+  function saveBarPosition(pos) {
+    try { localStorage.setItem(BAR_POS_KEY, JSON.stringify(pos)); } catch (e) {}
+  }
+
+  function loadBarPosition() {
+    try {
+      var p = JSON.parse(localStorage.getItem(BAR_POS_KEY) || 'null');
+      if (p && isFinite(p.left) && isFinite(p.top)) return placeBar(p.left, p.top);
+    } catch (e) {}
+    return null;
+  }
+
+  function scheduleBarClamp() {
+    if (barClampRaf || barDrag) return;
+    barClampRaf = requestAnimationFrame(function () {
+      barClampRaf = null;
+      if (!barEl || !barEl.isConnected || barDrag) return;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(BAR_POS_KEY) || 'null'); } catch (e) {}
+      if (saved && isFinite(saved.left) && isFinite(saved.top)) placeBar(saved.left, saved.top);
+    });
+  }
+
+  function bindBarDrag(bar, grip) {
+    if (grip.__hvponyBound) return;
+    grip.__hvponyBound = true;
+    grip.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.isPrimary === false || barDrag) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var r = bar.getBoundingClientRect();
+      barDrag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        start: { left: r.left, top: r.top },
+        latest: null,
+        moved: false
+      };
+      try { grip.setPointerCapture(e.pointerId); } catch (e2) {}
+      bar.classList.add('__hv_pony_dragging');
+      grip.style.cursor = 'grabbing';
+    });
+    grip.addEventListener('pointermove', function (e) {
+      if (!barDrag || barDrag.id !== e.pointerId) return;
+      var dx = e.clientX - barDrag.x, dy = e.clientY - barDrag.y;
+      if (!barDrag.moved && Math.hypot(dx, dy) < 4) return;
+      e.preventDefault();
+      barDrag.moved = true;
+      barDrag.latest = placeBar(barDrag.start.left + dx, barDrag.start.top + dy);
+    });
+    function finish(cancel) {
+      if (!barDrag) return;
+      var d = barDrag;
+      barDrag = null;
+      bar.classList.remove('__hv_pony_dragging');
+      grip.style.cursor = 'grab';
+      if (d.moved && !cancel && d.latest) saveBarPosition(d.latest);
+      else if (cancel) placeBar(d.start.left, d.start.top);
+      try { if (grip.hasPointerCapture(d.id)) grip.releasePointerCapture(d.id); } catch (e) {}
+    }
+    grip.addEventListener('pointerup', function (e) { if (barDrag && barDrag.id === e.pointerId) finish(false); });
+    grip.addEventListener('pointercancel', function (e) { if (barDrag && barDrag.id === e.pointerId) finish(true); });
+    grip.addEventListener('lostpointercapture', function (e) { if (barDrag && barDrag.id === e.pointerId) finish(true); });
+    grip.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
+    window.addEventListener('blur', function () { finish(true); });
+    window.addEventListener('resize', scheduleBarClamp);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', scheduleBarClamp);
+      window.visualViewport.addEventListener('scroll', scheduleBarClamp);
+    }
+    if (window.ResizeObserver) {
+      try { new ResizeObserver(scheduleBarClamp).observe(bar); } catch (e2) {}
+    }
+  }
+
+  function ensureGrip(bar) {
+    if (barGrip && bar.contains(barGrip)) return barGrip;
+    barGrip = document.createElement('div');
+    barGrip.id = '__hv_pony_grip';
+    barGrip.textContent = '⠿';
+    barGrip.title = '拖动状态条';
+    barGrip.setAttribute('aria-label', '拖动状态条');
+    barGrip.setAttribute('role', 'button');
+    barGrip.tabIndex = 0;
+    barGrip.style.cssText = 'width:18px;min-width:18px;height:24px;display:flex;align-items:center;justify-content:center;' +
+      'cursor:grab;touch-action:none;user-select:none;color:#777;font:16px/1 system-ui,sans-serif;';
+    bar.insertBefore(barGrip, bar.firstChild);
+    bindBarDrag(bar, barGrip);
+    return barGrip;
+  }
+
   function ensureBar() {
-    if (barEl && barEl.isConnected) return barEl;
+    if (barEl && barEl.isConnected) { ensureGrip(barEl); return barEl; }
     barEl = document.createElement('div');
     barEl.id = '__hv_pony_bar';
     var hvm = document.documentElement.classList.contains('hvm');
@@ -181,6 +300,8 @@
       'padding:4px 8px;box-shadow:0 2px 8px rgba(0,0,0,.35);' +
       'font:12px system-ui,sans-serif;color:#333;max-width:92vw;';
     document.body.appendChild(barEl);
+    ensureGrip(barEl);
+    loadBarPosition();
     return barEl;
   }
 
@@ -197,6 +318,7 @@
     statusEl.textContent = txt;
     statusEl.style.color = color || '#333';
     ensureTools();
+    scheduleBarClamp();
   }
 
   function loadSession(force) {

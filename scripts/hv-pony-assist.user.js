@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.4
+// @version 5.5
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -174,9 +174,9 @@
     barEl = document.createElement('div');
     barEl.id = '__hv_pony_bar';
     var hvm = document.documentElement.classList.contains('hvm');
-    var bottom = hvm ? 'calc(78px + env(safe-area-inset-bottom))' : '8px';
-    barEl.style.cssText = 'position:fixed;left:8px;bottom:' + bottom + ';z-index:2147480000;' +
-      'display:flex;flex-direction:column;gap:4px;align-items:flex-start;' +
+    var top = hvm ? 'calc(var(--hvm-top, 46px) + 8px)' : '8px';
+    barEl.style.cssText = 'position:fixed;left:8px;right:auto;top:' + top + ';bottom:auto;z-index:2147480000;' +
+      'display:flex;flex-direction:row;gap:6px;align-items:center;' +
       'background:rgba(250,246,238,.96);border:1px solid #5C0D11;border-radius:8px;' +
       'padding:4px 8px;box-shadow:0 2px 8px rgba(0,0,0,.35);' +
       'font:12px system-ui,sans-serif;color:#333;max-width:92vw;';
@@ -506,14 +506,14 @@
       label.classList.add('__hv_pony_label');
       label.style.outline = '2px solid ' + color;
       label.style.outlineOffset = '2px';
-      label.style.position = 'relative';   // 只做定位上下文，不改变布局
       var badge = document.createElement('span');
       badge.className = '__hv_pony_badge';
       badge.textContent = (p * 100).toFixed(0) + '%';
-      badge.style.cssText = 'position:absolute;right:2px;top:50%;transform:translateY(-50%);' +
-        'padding:1px 5px;border-radius:8px;background:' + color + ';color:#000;' +
-        'font:10px/1.3 system-ui,sans-serif;font-weight:600;pointer-events:none;';
-      label.appendChild(badge);
+      badge.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;' +
+        'background:' + color + ';color:#000;font:11px/1.4 system-ui,sans-serif;font-weight:600;' +
+        'vertical-align:middle;';
+      // 放到 label 外面，避免压住名字
+      (label.parentElement || label).appendChild(badge);
     });
   }
 

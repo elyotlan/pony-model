@@ -2,6 +2,12 @@
 
 ## 2026-12-11
 
+### Portrait UI 0.9.96
+
+- 修复 HVUT 装备分类跳转按钮在 zoom 下每次只滚一部分的问题
+- 点击后按实际 zoom 补正 #equiplist 的 scrollTop
+- 一次点击直接跳到目标分类
+
 ### Portrait UI 0.9.95
 
 - HVUT 设置页 footer 在底栏高度变化后重新计算位置

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.95
+// @version      0.9.96
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -3119,6 +3119,26 @@ html.hvm .hvut-cfg-div footer {
     window.addEventListener('resize', hvmQueueSync, { passive: true });
     window.addEventListener('orientationchange', hvmQueueSync, { passive: true });
   }
+  function setupHvutScrollJumpFix() {
+    if (window.__hvmHvutScrollJumpFix) return;
+    window.__hvmHvutScrollJumpFix = true;
+    document.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest && e.target.closest('.hvut-eqp-scroll [data-action="scroll"][data-scroll]');
+      if (!btn) return;
+      requestAnimationFrame(function () {
+        var parent = document.getElementById('equiplist');
+        if (!parent) return;
+        var value = btn.getAttribute('data-scroll') || '';
+        var escaped = value.replace(/["\\]/g, '\\$&');
+        var target = parent.querySelector('[data-scroll="' + escaped + '"]');
+        if (!target) return;
+        var zoom = parent.offsetWidth ? (parent.getBoundingClientRect().width / parent.offsetWidth) : 1;
+        if (!isFinite(zoom) || zoom <= 0) zoom = 1;
+        var delta = target.getBoundingClientRect().top - parent.getBoundingClientRect().top;
+        parent.scrollTop += delta / zoom;
+      });
+    }, false);
+  }
   function onReady() {
     if (!hvmBaseReady) { setTimeout(onReady, 150); return; }
     if (!document.body) return;
@@ -3166,6 +3186,7 @@ html.hvm .hvut-cfg-div footer {
     setTimeout(function () { moveNativeTop(); fixAbilitySpecialSlots(); raiseStyle(); fixFloats(); forceFit(); }, 4000);
     window.addEventListener('pageshow', function () { forceFit(); setTimeout(forceFit, 150); });
     window.addEventListener('load', function () { forceFit(); setTimeout(forceFit, 150); });
+    setupHvutScrollJumpFix();
     hvmStartObservers();
     hvmQueueSync();
     setTimeout(hvmQueueSync, 300);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV小马提醒
 // @namespace hv-riddle-notify
-// @version 4.38-plus
+// @version 4.39-plus
 // @description 小马提醒、防息屏、黑屏省电、胜利结算自动亮屏 + RE 倒计时内置计时和音频保活；倒计时用系统通知常驻显示剩余分钟；控制框在战斗页或 #attr_table 加点页显示
 // @match *://*.hentaiverse.org/*
 // @grant none
@@ -13,7 +13,7 @@
 
 (function () {
     'use strict';
-    console.log('[HV小马提醒] 4.38-plus loaded');
+    console.log('[HV小马提醒] 4.39-plus loaded');
 
     const CFG = {
         pollInterval: 2000, flashTitle: true, flashInterval: 800,
@@ -216,6 +216,7 @@
         });
     }
     function playRingtone() { playTone(RIDDLE_TONE, RIDDLE_WAVE); }
+    function playUnlockTone() { playTone(RIDDLE_TONE.slice(0, 1), RIDDLE_WAVE); }
     function playLayerTone() {
         if (!audioUnlocked) return;
         playTone(LAYER_TONE, 'sine');
@@ -736,7 +737,7 @@
             if (!audioUnlocked) {
                 audioUnlocked = true;
                 try { sessionStorage.setItem('hvn_audio_unlocked', '1'); } catch (e) {}
-                playRingtone();
+                playUnlockTone();
                 if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
                 desiredState = 'auto';
                 requestWakeLock();
@@ -994,7 +995,7 @@
             desiredState = 'auto';
             updateButtonUI();
             updatePanelLabel();
-            playRingtone();
+            playUnlockTone();
         }).catch(function () {});
         document.removeEventListener('pointerdown', restoreAudioOnGesture, true);
         document.removeEventListener('keydown', restoreAudioOnGesture, true);

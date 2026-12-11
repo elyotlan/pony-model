@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.91
+// @version      0.9.92
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -619,7 +619,6 @@ html.hvm #eqch_left, html.hvm #eqch_stats { max-width:100% !important; }
 html.hvm #riddlemaster { width:100% !important; font-size:13px; }
 html.hvm #riddler1, html.hvm #riddler2 { width:100% !important; flex-wrap:wrap; gap:4px; }
 html.hvm #riddleimage img { max-width:100% !important; height:auto; }
-html.hvm #hv-riddle-banner { max-width:100vw !important; box-sizing:border-box; white-space:normal !important; }
 
 
 /* explicit monster grid placement */
@@ -983,7 +982,6 @@ html.hvm #pane_monster .btm5 { height:12px !important; max-height:12px !importan
 html.hvm #pane_monster .btm5 .chbd { height:12px !important; width:100px !important; margin:0 !important; }
 
 html.hvm .hvm-mon-slot { height:56px !important; }
-/* removed riddle override */ #hv-riddle-banner-removed { display:block !important; visibility:visible !important; position:fixed !important; top:0 !important; left:0 !important; right:0 !important; z-index:2147483647 !important; max-width:100vw !important; box-sizing:border-box !important; }
 /* native-style card flow */
 html.hvm #pane_monster .btm1 { position:relative !important; height:56px !important; min-height:56px !important; max-height:56px !important; padding:1px 3px !important; margin:2px 0 !important; overflow:visible !important; }
 html.hvm #pane_monster .btm2 { float:left !important; width:36px !important; height:51px !important; }

@@ -2,6 +2,17 @@
 
 ## 2026-12-11
 
+### Riddle-Notification 4.39
+
+- 任意点击解锁音频时只播放三连音的第一声
+- 正常小马提醒仍播放完整三连音
+- 保持音频解锁和保活逻辑不变
+
+### Portrait UI 0.9.92
+
+- 清理旧版提醒横幅的无效 CSS
+- 不再包含 #hv-riddle-banner 相关样式
+
 ### Vision Assist 5.5
 
 - 徽章恢复为 label 外侧的 inline 布局，不再绝对定位覆盖选项

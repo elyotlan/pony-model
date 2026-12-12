@@ -2,6 +2,11 @@
 
 ## 2026-12-11
 
+### Portrait UI 0.9.100
+
+- 点击精力时触发 HVUT 的懒加载，恢复体力面板显示 Caffeinated Candy / Energy Drink 数量
+- 修复只显示“使用恢复物品”但物品列表为空的问题
+
 ### Portrait UI 0.9.99
 
 - 统一用怪物卡/快捷栏判断实际战斗，不再用 URL 的 s=Battle

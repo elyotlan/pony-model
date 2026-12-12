@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.99
+// @version      0.9.100
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -2032,7 +2032,16 @@ html.hvm.hvm-fighting #hvm-drawer .hvm-panel { width: min(78vw, 320px); }
   function findHvutSub(kind) {
     var top = ensureHvutMenus();
     if (!top) return null;
-    if (kind === 'stamina') return top.querySelector('.hvut-top-sub.hvut-top-stamina');
+    if (kind === 'stamina') {
+      var staminaSub = top.querySelector('.hvut-top-sub.hvut-top-stamina');
+      var staminaNode = staminaSub && staminaSub.parentElement;
+      if (staminaNode) {
+        // HVUT 的精力恢复物品是懒加载的：mouseenter 时才请求并写入 Caffeinated Candy / Energy Drink
+        try { staminaNode.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false })); } catch (e) {}
+        try { staminaNode.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false, pointerType: 'mouse' })); } catch (e) {}
+      }
+      return staminaSub;
+    }
     if (kind === 'server') return top.querySelector('.hvut-top-sub.hvut-top-server');
     if (kind === 'level') {
       var subs = top.querySelectorAll('.hvut-top-sub');

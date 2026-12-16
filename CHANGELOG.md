@@ -9,6 +9,13 @@
 - 不影响 Riddle Notification；右下控制框仍保留
 - 普通页面顶栏保持不变
 
+### Riddle-Notification 4.43
+
+- 修复每轮都响：JPX 每轮 AJAX 重建战斗会短暂把状态重置为 manual，auto→manual 不再触发铃声
+- 急停仍然只在 auto→waiting 时响
+- Notification 按钮停自动、战斗结束 finishbattle 各自响一次，重复行为不变
+- 外部手动停止 auto→manual 不再响铃
+
 ### Riddle-Notification 4.42
 
 - 急停（JPX auto → waiting）播放自动→手动单音

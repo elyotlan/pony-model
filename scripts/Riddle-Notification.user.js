@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV小马提醒
 // @namespace hv-riddle-notify
-// @version 4.42-plus
+// @version 4.43-plus
 // @description 小马提醒、防息屏、黑屏省电、胜利结算自动亮屏 + RE 倒计时内置计时和音频保活；倒计时用系统通知常驻显示剩余分钟；控制框在战斗页或 #attr_table 加点页显示
 // @match *://*.hentaiverse.org/*
 // @grant none
@@ -13,7 +13,7 @@
 
 (function () {
     'use strict';
-    console.log('[HV小马提醒] 4.42-plus loaded');
+    console.log('[HV小马提醒] 4.43-plus loaded');
 
     const CFG = {
         pollInterval: 2000, flashTitle: true, flashInterval: 800,
@@ -794,10 +794,9 @@
         lastBattleState = state;
         if (!audioUnlocked) return;
         if (finishSeen || jpxBattleOver()) return;
-        // 急停：auto → waiting；手动停止：auto/waiting → manual
+        // 只把 auto → waiting 当急停。
+        // auto → manual 不能响：JPX 每轮切换/重建战斗时都会短暂重置为 manual，会变成每轮响铃。
         if (state === 'waiting' && prev === 'auto') {
-            ringAutoManual();
-        } else if (state === 'manual' && (prev === 'auto' || prev === 'waiting')) {
             ringAutoManual();
         }
     }

@@ -9,6 +9,14 @@
 - 不影响 Riddle Notification；右下控制框仍保留
 - 普通页面顶栏保持不变
 
+### Riddle-Notification 4.42
+
+- 急停（JPX auto → waiting）播放自动→手动单音
+- 战斗结束（finishbattle）改用同一单音，不再用旧 BATTLE_END_TONE
+- Notification 按钮自动→手动时，若 JPX 为 auto 同步发 M 停自动；waiting 不发 M
+- 去掉时间窗口去重；急停/按钮/结束各自由单一触发点负责响一次
+- 每轮 continue 图片不响，只有 finishbattle 整场结算响
+
 ### Portrait UI 0.9.105
 
 - 捕获 HVUT 战斗页注入的 RE 倒计时（#csp 下绝对定位 div），搬进战斗顶栏并取消绝对定位

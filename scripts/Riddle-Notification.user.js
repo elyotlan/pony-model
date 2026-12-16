@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV小马提醒
 // @namespace hv-riddle-notify
-// @version 4.41-plus
+// @version 4.42-plus
 // @description 小马提醒、防息屏、黑屏省电、胜利结算自动亮屏 + RE 倒计时内置计时和音频保活；倒计时用系统通知常驻显示剩余分钟；控制框在战斗页或 #attr_table 加点页显示
 // @match *://*.hentaiverse.org/*
 // @grant none
@@ -13,7 +13,7 @@
 
 (function () {
     'use strict';
-    console.log('[HV小马提醒] 4.41-plus loaded');
+    console.log('[HV小马提醒] 4.42-plus loaded');
 
     const CFG = {
         pollInterval: 2000, flashTitle: true, flashInterval: 800,
@@ -36,13 +36,8 @@
     const RE_WAVE = 'triangle';
     // 可选提示音，默认关闭
     const SOUND_ON_LAYER = false;       // 每过一层 / 下一轮
-    const SOUND_ON_BATTLE_END = false;  // 战斗彻底结束
     const LAYER_TONE = [
         { f: 880.00, t: 0.00, d: 0.12, v: 0.35 },
-    ];
-    const BATTLE_END_TONE = [
-        { f: 523.25, t: 0.00, d: 0.20, v: 0.40 },
-        { f: 392.00, t: 0.24, d: 0.35, v: 0.40 },
     ];
 
 
@@ -221,9 +216,10 @@
         if (!audioUnlocked) return;
         playTone(LAYER_TONE, 'sine');
     }
-    function playBattleEndTone() {
+    // 复用「自动 → 手动」的单音：急停、按钮停自动、战斗结束都用它
+    function ringAutoManual() {
         if (!audioUnlocked) return;
-        playTone(BATTLE_END_TONE, 'triangle');
+        playTone(RIDDLE_TONE.slice(1, 2), RIDDLE_WAVE);
     }
 
     // ============ 音频保活（只在有倒计时时开） ============
@@ -745,7 +741,16 @@
             } else {
                 if (desiredState === 'auto') {
                     desiredState = 'manual';
-                    playTone(RIDDLE_TONE.slice(1, 2), RIDDLE_WAVE);
+                    // 停自动时同步停 JPX：只有 auto 才发 M；waiting 已停住，发 M 可能反向打开自动
+                    try {
+                        var jpxState = getJpxBattleState();
+                        if (jpxState === 'auto') {
+                            simulateJpxToggle();
+                            jpxState = getJpxBattleState();
+                        }
+                        if (jpxState) lastBattleState = jpxState;
+                    } catch (e) {}
+                    ringAutoManual();
                     releaseWakeLock();
                     stopKeepAlive();
                 } else {
@@ -785,7 +790,16 @@
 
     function handleBattleState(state) {
         if (!state || state === lastBattleState) return;
+        const prev = lastBattleState;
         lastBattleState = state;
+        if (!audioUnlocked) return;
+        if (finishSeen || jpxBattleOver()) return;
+        // 急停：auto → waiting；手动停止：auto/waiting → manual
+        if (state === 'waiting' && prev === 'auto') {
+            ringAutoManual();
+        } else if (state === 'manual' && (prev === 'auto' || prev === 'waiting')) {
+            ringAutoManual();
+        }
     }
 
     function bindBattleStateObserver() {
@@ -825,7 +839,7 @@
         if (done) {
             if (!finishSeen) {
                 finishSeen = true;
-                if (SOUND_ON_BATTLE_END) playBattleEndTone();
+                ringAutoManual();
                 if (isDarkMode) toggleDarkMode();
                 exitAuto('战斗结算 finishbattle');
             }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.100
+// @version      0.9.101
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1524,6 +1524,50 @@ html.hvm .hvut-cfg-div footer {
 }
 html.hvm.hvm-fighting #hvm-battle-menu { display: flex; }
 html.hvm.hvm-fighting #hvm-drawer .hvm-panel { width: min(78vw, 320px); }
+
+
+/* ===== battle compact top bar: menu + stamina plugin + encounter ===== */
+html.hvm.hvm-fighting #hvm-top {
+  display: block !important;
+  height: 36px !important;
+}
+html.hvm.hvm-fighting {
+  --hvm-top: 36px !important;
+}
+html.hvm.hvm-fighting body {
+  padding-top: 36px !important;
+}
+html.hvm.hvm-fighting #hvm-top .hvm-in {
+  height: 36px !important;
+  justify-content: flex-start !important;
+}
+html.hvm.hvm-fighting #hvm-top .hvm-title,
+html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="level"],
+html.hvm.hvm-fighting #hvm-top .hvm-stamina-main {
+  display: none !important;
+}
+html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="stamina"] {
+  flex-direction: row !important;
+  height: 28px !important;
+  padding: 0 7px !important;
+  gap: 4px !important;
+}
+html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="stamina"]:not(:has(.hvm-range)) {
+  display: none !important;
+}
+html.hvm.hvm-fighting #hvm-top .hvm-range {
+  font: 700 10px/1 Verdana, "Microsoft YaHei", sans-serif !important;
+  white-space: nowrap !important;
+}
+html.hvm.hvm-fighting #hvm-native {
+  margin-left: auto !important;
+}
+html.hvm.hvm-fighting #hvm-native > :not(#hvm-encounter) {
+  display: none !important;
+}
+html.hvm.hvm-fighting #hvm-battle-menu {
+  display: none !important;
+}
 `;
 (function () {
   'use strict';

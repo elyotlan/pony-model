@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.103
+// @version      0.9.104
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1542,7 +1542,8 @@ html.hvm.hvm-fighting #hvm-top .hvm-in {
   justify-content: flex-start !important;
 }
 html.hvm.hvm-fighting #hvm-top .hvm-title,
-html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="level"] {
+html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="level"],
+html.hvm.hvm-fighting #hvm-top .hvm-stamina-main {
   display: none !important;
 }
 html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="stamina"] {
@@ -1573,7 +1574,6 @@ html.hvm.hvm-fighting #hvm-battle-menu {
   'use strict';
 
   var STORE = 'hv-portrait';
-  var STAMINA_ICON_FALLBACK = 'data:image/gif;base64,R0lGODlhFAAUAOZ7AP7lIv/lIv7kIfzhIPHPGvrdH/nbH+Tl4+nCFu/y9N3d2O/MGWVQHaKYfP3iIZKFY+7x8vbXHeK3EnhnPOa8FPDOGgAAAKOZfnVjNvXWHZ52CuW8FF9JFNjY0fLRG9HPxdTSyeS6FGJNGeW7FHdmOqGWeuvGF9WhC2xOB29WCptxB2pQCbSNDtTTyufEGLCTEt6vEKJ8C5pvB2lNCM2qFK2PEq19B5+VeOa/Fpp+EKeKEWlVIHJfMd+yEdi3F76QC9KyFuvFF+/y89XUzKWbgdCbCmZQHKeehLuKCXNhM9DOxNWiDGdTHuK3E29UCd6xEKSDD2hLCKaCDenHGfPUHXppP+S8FtmsEJtwB86dC9inDezJGe/RHG1QCLaPDu7MGt2vEKiGD9uuEKGXe4lkB2xTCsCSC9OwFdmnDdfWz49tCtjX0GlUINSfC82aC3tqQJJyDMKkFZOGZXhmO86ZCb2MCd6wENLQx/jbHkM0EP/mIvX5/QAAAAAAAAAAAAAAACH5BAEAAHsALAAAAAAUABQAAAf/gHuCg4SFhoQJQ0dvIiJVRC0Jh4IHDWU6QF9bNFArDQeHHRg5XHgFBXgZFVZwGB2FCjtxeAMCAAACA3geCCxsCoNCci8GDgF6yHoBDgYEFDEPEIJ3KVQDx3nJeQEDESZiXR+CYzV4AsjZ6HoCeAsSGiWCEz4FAOrqAAUEIWYTggxT6iUbqCffviwM/rkwRzAZuwVN3CTcM+FMBAvHCHK7+KTOHEElwhAwsG3gMpIU0Ki4IeiDExwe8OSxhWsASQQwiqBQIgjCAykIKmTIQ7Qogh4nsEQbpICJlw1BFhAgsMDEBjAnbBgBRmhNEjVXJIwYIcGOFjpkeKQ5VGmGhh9LGNogkRHl06Q9CUBcIMGBA4kLICTdHVwoEAA7';
   var html = document.documentElement;
   var prefs = {};
   try {
@@ -1720,27 +1720,6 @@ html.hvm.hvm-fighting #hvm-battle-menu {
     btn.setAttribute('data-mail', n || '');
   }
   var stIconObs = null, stIconWrap = null;
-  function syncStaminaFallback() {
-    var chip = document.querySelector('#hvm-top .hvm-chip[data-act="stamina"]');
-    if (!chip) return;
-    var range = chip.querySelector('#stamina_range');
-    if (!range) return;
-    var valEl = chip.querySelector('.hvm-stamina-value');
-    var iconEl = chip.querySelector('.hvm-stamina-icon');
-    var text = (range.textContent || '').replace(/\s+/g, ' ').trim();
-    var nums = text.match(/\d+(?:\.\d+)?/g);
-    if (!nums || !nums.length) return;
-    var max = Math.max.apply(null, nums.map(Number));
-    if (!isFinite(max)) return;
-    if (valEl && !valEl.textContent.trim()) valEl.textContent = String(Math.floor(max + 1e-6));
-    if (iconEl && !iconEl.getAttribute('src')) {
-      iconEl.src = STAMINA_ICON_FALLBACK;
-      iconEl.style.display = 'block';
-      iconEl.title = '原版精力图标（数值由精力范围估算）';
-    }
-    if (chip.style.display === 'none' && valEl && valEl.textContent.trim()) chip.style.removeProperty('display');
-  }
-
   function setupStaminaIcon() {
     var icon = document.querySelector('#hvm-top .hvm-stamina-icon');
     var wrap = document.getElementById('stamina_readout');
@@ -2515,7 +2494,6 @@ html.hvm.hvm-fighting #hvm-battle-menu {
       }
     }
     updateEncounter();
-    syncStaminaFallback();
   }
 
   var attrStep = 1;
@@ -3242,7 +3220,6 @@ html.hvm.hvm-fighting #hvm-battle-menu {
     ensureHvutBottom();
     fixHvutConfigFooter();
     setupStaminaIcon();
-    syncStaminaFallback();
     updateMailBadge();
     markMailNative();
     promoteOverlays();
@@ -3317,7 +3294,6 @@ html.hvm.hvm-fighting #hvm-battle-menu {
     window.addEventListener('resize', function () { applyGlobalZoom(); });
     moveNativeTop();
     setupStaminaIcon();
-    syncStaminaFallback();
     fixAbilitySpecialSlots();
     buildBattleNav();
     setupCompletion();

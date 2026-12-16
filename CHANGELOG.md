@@ -9,6 +9,13 @@
 - 不影响 Riddle Notification；右下控制框仍保留
 - 普通页面顶栏保持不变
 
+### Portrait UI 0.9.105
+
+- 捕获 HVUT 战斗页注入的 RE 倒计时（#csp 下绝对定位 div），搬进战斗顶栏并取消绝对定位
+- HVUT 战斗倒计时缺失时，用 Riddle Notification 控制框或共享 RE 倒计时兜底显示
+- 顶栏仍是菜单 + 精力插件 + 遭遇倒计时，横排显示
+- 兼容 HVUT 的 RE / mm:ss [n] / Expired / Ready 文本
+
 ### Portrait UI 0.9.104
 
 - 战斗顶栏只显示精力插件；没有原版精力读数时不显示原版图标/数值

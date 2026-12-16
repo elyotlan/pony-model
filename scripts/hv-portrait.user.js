@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.104
+// @version      0.9.105
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1563,11 +1563,42 @@ html.hvm.hvm-fighting #hvm-top .hvm-range {
 html.hvm.hvm-fighting #hvm-native {
   margin-left: auto !important;
 }
-html.hvm.hvm-fighting #hvm-native > :not(#hvm-encounter) {
+html.hvm.hvm-fighting #hvm-native > :not(#hvm-encounter):not(#hvm-re-mirror) {
   display: none !important;
 }
 html.hvm.hvm-fighting #hvm-battle-menu {
   display: none !important;
+}
+
+/* HVUT battle RE countdown moved into topbar: cancel its absolute coords */
+html.hvm #hvm-top #hvm-encounter,
+html.hvm #hvm-top #hvm-re-mirror {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  flex: 0 0 auto;
+}
+#hvm-re-mirror {
+  display: none;
+  align-items: center;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid #B9A98F;
+  border-radius: 8px;
+  background: #FBF8EC;
+  color: #5C0D11;
+  font: 700 10.5px/1 Verdana, "Microsoft YaHei", sans-serif;
+  cursor: default;
+}
+#hvm-re-mirror.show { display: inline-flex; }
+#hvm-re-mirror.hot { color: #C00; }
+@media (max-width:380px) {
+  #hvm-re-mirror { max-width: 96px; font-size: 10px; }
 }
 `;
 (function () {
@@ -1990,13 +2021,27 @@ html.hvm.hvm-fighting #hvm-battle-menu {
     var existing = document.getElementById('hvm-encounter');
     if (existing) return existing;
     var top = document.getElementById('hvut-top');
-    if (!top) return null;
-    var kids = top.children;
-    for (var i = 0; i < kids.length; i++) {
-      var d = kids[i];
-      if (d.children.length === 0) {
-        var t = (d.textContent || '').trim();
-        if (/遭遇战|Expired|^\d{1,2}:\d{2}/.test(t)) return d;
+    if (top) {
+      var kids = top.children;
+      for (var i = 0; i < kids.length; i++) {
+        var d = kids[i];
+        if (d.children.length === 0) {
+          var t = (d.textContent || '').trim();
+          if (/遭遇战|Expired|Ready|^\d{1,2}:\d{2}/.test(t)) return d;
+        }
+      }
+    }
+    // HVUT's battle RE countdown is an absolute-positioned div inside #csp.
+    var csp = document.getElementById('csp');
+    if (csp) {
+      var cs = csp.children;
+      for (var j = 0; j < cs.length; j++) {
+        var c = cs[j];
+        if (!c || c.children.length !== 0 || c.id === 'hvm-encounter' || c.id === 'hvm-re-mirror') continue;
+        if (c.closest && c.closest('#hvm-top')) continue;
+        var ct = (c.textContent || '').replace(/\s+/g, ' ').trim();
+        if (/^(?:\d{1,2}:\d{2}|Expired|Ready|Loading\.\.\.)(?:\s*\[\d+\])?$/.test(ct)) return c;
+        if (ct === 'RE' && c.style && /^\s*600px/.test(c.style.left || '')) return c;
       }
     }
     return null;
@@ -2009,6 +2054,63 @@ html.hvm.hvm-fighting #hvm-battle-menu {
     enc.classList.toggle('show', !!t);
     enc.classList.toggle('hot', /就绪|Expired|⚔/.test(t));
   }
+
+  function ensureReMirror() {
+    var native = document.getElementById('hvm-native');
+    if (!native) return null;
+    var el = document.getElementById('hvm-re-mirror');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'hvm-re-mirror';
+      el.title = 'RE 倒计时（提醒脚本）';
+      native.appendChild(el);
+    }
+    return el;
+  }
+
+  function syncReMirror() {
+    var native = document.getElementById('hvm-native');
+    if (!native) return;
+    var real = document.getElementById('hvm-encounter');
+    var mirror = document.getElementById('hvm-re-mirror');
+    if (real) {
+      if (mirror) mirror.classList.remove('show', 'hot');
+      return;
+    }
+    var txt = '', hot = false;
+    var panel = document.getElementById('__hv_ctrl_panel');
+    if (panel) {
+      var label = panel.firstElementChild;
+      var pt = label ? (label.textContent || '') : '';
+      var m = pt.match(/(\d{1,2}):(\d{2})\s*\[\s*(\d+)\s*\]/);
+      if (m) {
+        txt = m[1] + ':' + m[2] + ' [' + m[3] + ']';
+        hot = /已结束|过期/.test(pt);
+      }
+    }
+    if (!txt) {
+      try {
+        var st = JSON.parse(localStorage.getItem('hv-re-broadcast') || 'null');
+        if (st && st.endTs) {
+          var remain = st.endTs - Date.now();
+          if (remain > 0) {
+            var sec = Math.floor(remain / 1000);
+            txt = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0') + ' [' + (st.count || '') + ']';
+          }
+        }
+      } catch (e) {}
+    }
+    if (!txt) {
+      if (mirror) mirror.classList.remove('show', 'hot');
+      return;
+    }
+    if (!mirror) mirror = ensureReMirror();
+    if (!mirror) return;
+    if (mirror.textContent !== txt) mirror.textContent = txt;
+    mirror.classList.add('show');
+    mirror.classList.toggle('hot', hot);
+  }
+
 
   function ensureGearProxy(gear, native) {
     if (!native || document.getElementById('hvm-gear-proxy')) return;
@@ -2494,6 +2596,7 @@ html.hvm.hvm-fighting #hvm-battle-menu {
       }
     }
     updateEncounter();
+    syncReMirror();
   }
 
   var attrStep = 1;
@@ -3233,6 +3336,7 @@ html.hvm.hvm-fighting #hvm-battle-menu {
     setupBattleObserver();
     buildBattleNav();
     updateEncounter();
+    syncReMirror();
     updatePersonaProxyLabel();
     if (!document.getElementById('hvm-gear-proxy') || !document.getElementById('hvm-persona-proxy')) moveNativeTop();
     if (document.querySelector('.hv-tip')) clampHvTips();
@@ -3324,6 +3428,7 @@ html.hvm.hvm-fighting #hvm-battle-menu {
     window.addEventListener('pageshow', function () { forceFit(); setTimeout(forceFit, 150); });
     window.addEventListener('load', function () { forceFit(); setTimeout(forceFit, 150); });
     setupHvutScrollJumpFix();
+    if (!window.__hvmReMirrorTimer) window.__hvmReMirrorTimer = setInterval(syncReMirror, 1000);
     hvmStartObservers();
     hvmQueueSync();
     setTimeout(hvmQueueSync, 300);

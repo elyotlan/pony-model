@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.101
+// @version      0.9.102
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1547,6 +1547,7 @@ html.hvm.hvm-fighting #hvm-top .hvm-stamina-main {
   display: none !important;
 }
 html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="stamina"] {
+  display: inline-flex !important;
   flex-direction: row !important;
   height: 28px !important;
   padding: 0 7px !important;

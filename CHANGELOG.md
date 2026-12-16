@@ -9,6 +9,14 @@
 - 不影响 Riddle Notification；右下控制框仍保留
 - 普通页面顶栏保持不变
 
+### Vision Assist 5.7
+
+- 模型切换到 v6
+- 新增自动保存全部验证码样本与用户选项，默认开启，菜单/状态条可开关
+- 样本按图片 src 去重，单独存入 IndexedDB samples，不影响误判记录
+- 新增「导出全部样本」「清空全部样本」菜单；导出 JSON 含 model / pred / probs / answer / kind / 图片
+- 增加自动存样本开关状态持久化
+
 ## 2026-12-11
 
 ### Portrait UI 0.9.100

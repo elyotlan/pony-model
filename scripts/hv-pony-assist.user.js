@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.6
-// @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图。
+// @version 5.7
+// @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图；可自动保存全部验证码样本与选项。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
 // @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -19,10 +19,10 @@
   'use strict';
 
   // ============ 配置 ============
-  var MODEL_TAG = 'v5';
+  var MODEL_TAG = 'v6';
   var MODEL_URLS = [
-    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/models/model_v5_fp32.onnx',
-    'https://raw.githubusercontent.com/elyotlan/pony-model/main/models/model_v5_fp32.onnx'
+    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/models/model_v6_fp32.onnx',
+    'https://raw.githubusercontent.com/elyotlan/pony-model/main/models/model_v6_fp32.onnx'
   ];
   var CLASSES = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'];
   var NAMES = { ts: 'Twilight', ra: 'Rarity', fs: 'Fluttershy', rd: 'Rainbow', pp: 'Pinkie', aj: 'Applejack' };
@@ -31,6 +31,7 @@
   var MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
   var IDB_NAME = 'hv-pony-model', IDB_STORE = 'files';
   var MISTAKE_STORE = 'mistakes';
+  var SAMPLE_STORE = 'samples';
   var MIN_STD = 4.0;        // 低于这个标准差 = 空白图
   var MAX_DIFF = 1.5;       // 两次采样平均差超过这个值 = 还在解码
   var MAX_TRY = 5;          // 最多重试次数
@@ -48,6 +49,11 @@
   var lastSavedId = 0;
   var savedSrcs = {};
   var autoSoft = true;
+  var autoSaveAll = true;
+  var sampleCount = 0;
+  var sampleBtn = null;
+  var autoSaveMenuId = null;
+  var sampleSrcs = {};
   var softMenuId = null;
   var toolsEl = null, saveBtn = null, expBtn = null, mistakeCount = 0;
   var barEl = null;
@@ -59,11 +65,12 @@
   // ============ IndexedDB 缓存 ============
   function idbOpen() {
     return new Promise(function (res, rej) {
-      var r = indexedDB.open(IDB_NAME, 2);
+      var r = indexedDB.open(IDB_NAME, 3);
       r.onupgradeneeded = function () {
         var db = r.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
         if (!db.objectStoreNames.contains(MISTAKE_STORE)) db.createObjectStore(MISTAKE_STORE, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(SAMPLE_STORE)) db.createObjectStore(SAMPLE_STORE, { keyPath: 'id' });
       };
       r.onsuccess = function () { res(r.result); };
       r.onerror = function () { rej(r.error); };
@@ -455,6 +462,78 @@
     if (expBtn) expBtn.textContent = '导出误判 (' + mistakeCount + ')';
   }
 
+  function updateSampleUi() {
+    if (sampleBtn) sampleBtn.textContent = '自动存:' + (autoSaveAll ? '开' : '关');
+  }
+
+  async function refreshSampleCount() {
+    var all = await idbAll(SAMPLE_STORE);
+    sampleCount = all.length;
+    all.forEach(function (r) { if (r.src) sampleSrcs[r.src] = 1; });
+    updateSampleUi();
+  }
+
+  async function saveSampleRecord(ans, d) {
+    if (!autoSaveAll || !lastPred) return false;
+    var img = pickImg();
+    if (!img) return false;
+    var src = img.getAttribute('src') || '';
+    if (!src || sampleSrcs[src]) return false;
+    var dataUrl = captureFull();
+    if (!dataUrl) return false;
+    sampleSrcs[src] = 1;
+    var rec = {
+      id: Date.now(),
+      time: new Date().toISOString(),
+      kind: d && d.hard ? 'hard' : (d && d.soft ? 'soft' : 'ok'),
+      model: MODEL_TAG,
+      src: src,
+      probs: lastProbs,
+      pred: lastPred,
+      answer: ans,
+      diff: d && d.detail ? d.detail : [],
+      img: dataUrl
+    };
+    var ok = await idbPut(SAMPLE_STORE, rec);
+    if (!ok) { delete sampleSrcs[src]; return false; }
+    sampleCount++;
+    updateSampleUi();
+    return true;
+  }
+
+  async function exportSamples() {
+    var all = await idbAll(SAMPLE_STORE);
+    if (!all.length) { setStatus('还没有保存过样本', '#c00'); return; }
+    all.sort(function (a, b) { return a.id - b.id; });
+    var blob = new Blob([JSON.stringify({ version: 1, model: MODEL_TAG, exportedAt: new Date().toISOString(), cases: all }, null, 0)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'pony-samples-' + fmtTime() + '.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    setStatus('已导出全部样本：' + all.length + ' 张', '#2c7');
+  }
+
+  async function clearSamples() {
+    var all = await idbAll(SAMPLE_STORE);
+    if (!all.length) { setStatus('还没有保存过样本', '#c00'); return; }
+    if (!window.confirm('确定清空 ' + all.length + ' 条全部样本？\n\n此操作不可恢复，建议先「导出全部样本」。')) return;
+    if (!window.confirm('再次确认：真的要清空这 ' + all.length + ' 条吗？')) return;
+    await idbClear(SAMPLE_STORE);
+    sampleSrcs = {};
+    sampleCount = 0;
+    updateSampleUi();
+    setStatus('已清空全部样本', '#2c7');
+  }
+
+  function toggleAutoSaveAll() {
+    autoSaveAll = !autoSaveAll;
+    try { localStorage.setItem('hvpony.autosaveall', autoSaveAll ? '1' : '0'); } catch (e) {}
+    updateSampleUi();
+    registerAutoSaveMenu();
+    setStatus('自动存全部样本：' + (autoSaveAll ? '开' : '关'), '#2c7');
+  }
+
   async function saveMistake() {
     if (!lastProbs) { setStatus('还没有识别结果，先等识别完成', '#c00'); return; }
     var dataUrl = captureFull();
@@ -527,7 +606,7 @@
     });
     html += '<scr' + 'ipt>' +
       'var CL=["ts","ra","fs","rd","pp","aj"];' +
-      'function openDB(){return new Promise(function(res){var r=indexedDB.open("hv-pony-model",2);r.onsuccess=function(){res(r.result);};});}' +
+      'function openDB(){return new Promise(function(res){var r=indexedDB.open("hv-pony-model");r.onsuccess=function(){res(r.result);};});}' +
       'function readBits(id){var box=document.getElementById("c"+id);var b=CL.map(function(k){var e=box.querySelector("input[value="+JSON.stringify(k)+"]");return e&&e.checked?"1":"0";});return b.join("");}' +
       'function kindOf(pred,ans){var hard=false,soft=false;for(var i=0;i<6;i++){var p=pred.charAt(i),a=ans.charAt(i);if(p==="2"){if(a!=="2")soft=true;}else if(p!==a)hard=true;}return hard?"hard":(soft?"soft":"ok");}' +
       'function saveCase(id){var ans=readBits(id);openDB().then(function(db){return new Promise(function(res){var t=db.transaction("mistakes","readwrite").objectStore("mistakes").get(id);t.onsuccess=function(){var rec=t.result;if(!rec){res(null);return;}rec.answer=ans;rec.kind=kindOf(rec.pred||"",ans);var p=db.transaction("mistakes","readwrite").objectStore("mistakes").put(rec);p.onsuccess=function(){res(rec.kind);};};});}).then(function(k){if(k){document.getElementById("k"+id).textContent=k;document.getElementById("m"+id).textContent="已保存（"+k+"）";}});}' +
@@ -562,6 +641,16 @@
     }
   }
 
+  function registerAutoSaveMenu() {
+    if (typeof GM_registerMenuCommand !== 'function') return;
+    if (autoSaveMenuId !== null && typeof GM_unregisterMenuCommand === 'function') {
+      try { GM_unregisterMenuCommand(autoSaveMenuId); } catch (e) {}
+    }
+    autoSaveMenuId = GM_registerMenuCommand('自动存全部样本：' + (autoSaveAll ? '开' : '关'), function () {
+      toggleAutoSaveAll();
+    });
+  }
+
   function registerSoftMenu() {
     if (typeof GM_registerMenuCommand !== 'function') return;
     if (softMenuId !== null && typeof GM_unregisterMenuCommand === 'function') {
@@ -581,6 +670,9 @@
     GM_registerMenuCommand('导出误判', function () { exportMistakes(); });
     GM_registerMenuCommand('清空误判', function () { clearMistakes(); });
     GM_registerMenuCommand('更新模型', function () { updateModel(); });
+    GM_registerMenuCommand('导出全部样本', function () { exportSamples(); });
+    GM_registerMenuCommand('清空全部样本', function () { clearSamples(); });
+    registerAutoSaveMenu();
     registerSoftMenu();
   }
 
@@ -598,8 +690,11 @@
       return b;
     };
     saveBtn = mk('存误判', function () { saveMistake(); });
+    sampleBtn = mk('自动存:开', function () { toggleAutoSaveAll(); });
+    updateSampleUi();
     ensureBar().appendChild(toolsEl);
     refreshMistakeCount();
+    refreshSampleCount();
   }
 
   // ============ 标注 ============
@@ -709,6 +804,8 @@
   try {
     var sv = localStorage.getItem('hvpony.autosoft');
     if (sv === '0') autoSoft = false;
+    var sa = localStorage.getItem('hvpony.autosaveall');
+    if (sa === '0') autoSaveAll = false;
   } catch (e) {}
 
   document.addEventListener('submit', function (e) {
@@ -718,6 +815,7 @@
     if (lastSavedId) { backfillAnswer(lastSavedId, ans); lastSavedId = 0; }
     if (!lastPred) return;
     var d = bitDiff(lastPred, ans);
+    saveSampleRecord(ans, d);
     if (!d.hard && !d.soft) return;
     if (!d.hard && !autoSoft) return;
     var img = pickImg();
@@ -742,6 +840,7 @@
   }, true);
 
   registerMenu();
+  refreshSampleCount();
 
   new MutationObserver(function () { check(); }).observe(document.documentElement, { childList: true, subtree: true });
   setInterval(check, 1000);

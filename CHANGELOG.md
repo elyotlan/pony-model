@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-17
+
+### Riddle-Notification 4.44-plus
+
+- JPX AJAX 换页派发的合成 DOMContentLoaded 提前到 20ms 后再恢复自动（原 500ms）；真实整页加载仍保留 500ms
+- 实测合成 DCL 后恢复自动从 511ms 降到 20ms；每轮 XHR 换页少等约 470–490ms
+- 不改变急停、按钮、结算、外部手动停止的响铃逻辑
+
 ## 2026-12-16
 
 ### Portrait UI 0.9.101

@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 提醒助手 | `scripts/Riddle-Notification.user.js` | 4.43 | 页面提醒、屏幕常亮、音频保活、结算亮屏 |
 | 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.105 | 手机端页面布局重排与触屏导航 |
-| 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.7 | 在目标区域旁显示图像分类置信度；可自动保存全部样本与选项供实战评测 |
+| 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.8 | 在目标区域旁显示图像分类置信度；samples 唯一数据源，支持查看全部/正确/误判 |
 
 ## 模型
 

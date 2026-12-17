@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.7
-// @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图；可自动保存全部验证码样本与选项。
+// @version 5.8
+// @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
 // @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -30,7 +30,7 @@
   var W = 768, H = 422;
   var MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
   var IDB_NAME = 'hv-pony-model', IDB_STORE = 'files';
-  var MISTAKE_STORE = 'mistakes';
+  var LEGACY_MISTAKE_STORE = 'mistakes';
   var SAMPLE_STORE = 'samples';
   var MIN_STD = 4.0;        // 低于这个标准差 = 空白图
   var MAX_DIFF = 1.5;       // 两次采样平均差超过这个值 = 还在解码
@@ -46,16 +46,15 @@
   var busy = false;
   var failSrc = '', failAt = 0;
   var lastProbs = null, lastPred = '';
-  var lastSavedId = 0;
-  var savedSrcs = {};
-  var autoSoft = true;
   var autoSaveAll = true;
   var sampleCount = 0;
   var sampleBtn = null;
   var autoSaveMenuId = null;
-  var sampleSrcs = {};
-  var softMenuId = null;
-  var toolsEl = null, saveBtn = null, expBtn = null, mistakeCount = 0;
+  var sampleBySrc = {};
+  var sampleById = {};
+  var sampleIndexReady = false;
+  var migrationPromise = null;
+  var toolsEl = null;
   var barEl = null;
 
   function sleep(ms) {
@@ -69,7 +68,6 @@
       r.onupgradeneeded = function () {
         var db = r.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
-        if (!db.objectStoreNames.contains(MISTAKE_STORE)) db.createObjectStore(MISTAKE_STORE, { keyPath: 'id' });
         if (!db.objectStoreNames.contains(SAMPLE_STORE)) db.createObjectStore(SAMPLE_STORE, { keyPath: 'id' });
       };
       r.onsuccess = function () { res(r.result); };
@@ -80,6 +78,15 @@
     return idbOpen().then(function (db) {
       return new Promise(function (res) {
         var tx = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(key);
+        tx.onsuccess = function () { res(tx.result || null); };
+        tx.onerror = function () { res(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function idbGetRecord(store, key) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(store, 'readonly').objectStore(store).get(key);
         tx.onsuccess = function () { res(tx.result || null); };
         tx.onerror = function () { res(null); };
       });
@@ -429,17 +436,7 @@
     return { hard: hard, soft: soft, detail: detail };
   }
 
-  async function backfillAnswer(id, ans) {
-    var all = await idbAll(MISTAKE_STORE);
-    for (var i = 0; i < all.length; i++) {
-      if (all[i].id === id) {
-        if (!all[i].answer) { all[i].answer = ans; idbPut(MISTAKE_STORE, all[i]); }
-        return;
-      }
-    }
-  }
-
-  // ============ 误判保存 ============
+  // ============ 样本存储（samples 为唯一数据源） ============
   function fmtTime() {
     var d = new Date();
     function p2(n) { return (n < 10 ? '0' : '') + n; }
@@ -456,21 +453,98 @@
     return cv.toDataURL('image/jpeg', 0.9);
   }
 
-  async function refreshMistakeCount() {
-    var all = await idbAll(MISTAKE_STORE);
-    mistakeCount = all.length;
-    if (expBtn) expBtn.textContent = '导出误判 (' + mistakeCount + ')';
+  function escHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function classify(pred, ans) {
+    var d = bitDiff(pred, ans);
+    return { kind: d.hard ? 'hard' : (d.soft ? 'soft' : 'ok'), diff: d.detail, hard: d.hard, soft: d.soft };
+  }
+
+  function kindLabel(k) {
+    if (k === 'ok') return '正确';
+    if (k === 'hard') return '误判 · hard';
+    if (k === 'soft') return '误判 · soft';
+    return '未标注';
+  }
+
+  function originLabel(src) {
+    src = String(src || '');
+    return (/alt\.hentaiverse/.test(src) ? 'alt' : '主站') + (/\/isekai\//.test(src) ? ' · 异世界' : '');
   }
 
   function updateSampleUi() {
     if (sampleBtn) sampleBtn.textContent = '自动存:' + (autoSaveAll ? '开' : '关');
   }
 
-  async function refreshSampleCount() {
+  async function refreshSampleIndex() {
     var all = await idbAll(SAMPLE_STORE);
+    sampleBySrc = {};
+    sampleById = {};
     sampleCount = all.length;
-    all.forEach(function (r) { if (r.src) sampleSrcs[r.src] = 1; });
+    all.forEach(function (r) {
+      if (r.src) sampleBySrc[r.src] = r;
+      if (r.id != null) sampleById[r.id] = r;
+    });
+    sampleIndexReady = true;
     updateSampleUi();
+  }
+
+  async function migrateLegacyMistakes() {
+    try { if (localStorage.getItem('hvpony.samplesMigrated') === '1') return; } catch (e) {}
+    var old = await idbAll(LEGACY_MISTAKE_STORE);
+    if (!old.length) {
+      try { localStorage.setItem('hvpony.samplesMigrated', '1'); } catch (e) {}
+      return;
+    }
+    var cur = await idbAll(SAMPLE_STORE);
+    var bySrc = {}, byId = {};
+    cur.forEach(function (r) { if (r.src) bySrc[r.src] = r; if (r.id != null) byId[r.id] = r; });
+    var allOk = true;
+    for (var i = 0; i < old.length; i++) {
+      var m = old[i];
+      if (!m) continue;
+      var ans = (m.answer && /^[01]{6}$/.test(m.answer) && m.answer !== '000000') ? m.answer : '';
+      var pred = String(m.pred || '');
+      var cl = (ans && /^[012]{6}$/.test(pred)) ? classify(pred, ans) : null;
+      var kind = cl ? cl.kind : 'unknown';
+      var src = m.src || ('legacy-' + m.id);
+      var ex = bySrc[src];
+      if (ex) {
+        if (ans && pred && ex.answer !== ans) {
+          ex.answer = ans; ex.pred = pred; ex.probs = m.probs || ex.probs || [];
+          ex.kind = kind; ex.diff = cl ? cl.diff : (ex.diff || []); ex.legacy = true;
+          var okEx = await idbPut(SAMPLE_STORE, ex);
+          if (!okEx) allOk = false;
+        }
+        continue;
+      }
+      var rid = m.id;
+      if (rid == null || byId[rid]) rid = Date.now() + Math.floor(Math.random() * 100000);
+      var rec = {
+        id: rid,
+        time: m.time || new Date(Number(rid) || Date.now()).toISOString(),
+        kind: kind,
+        model: 'legacy',
+        src: src,
+        probs: m.probs || [],
+        pred: pred,
+        answer: ans,
+        diff: cl ? cl.diff : (m.diff || []),
+        img: m.img || '',
+        legacy: true
+      };
+      var ok = await idbPut(SAMPLE_STORE, rec);
+      if (!ok) { allOk = false; continue; }
+      bySrc[src] = rec; byId[rid] = rec;
+    }
+    if (allOk) {
+      await idbClear(LEGACY_MISTAKE_STORE);
+      try { localStorage.setItem('hvpony.samplesMigrated', '1'); } catch (e) {}
+    }
   }
 
   async function saveSampleRecord(ans, d) {
@@ -478,30 +552,59 @@
     var img = pickImg();
     if (!img) return false;
     var src = img.getAttribute('src') || '';
-    if (!src || sampleSrcs[src]) return false;
+    if (!src) return false;
     var dataUrl = captureFull();
     if (!dataUrl) return false;
-    sampleSrcs[src] = 1;
+    var probs = (lastProbs || []).slice();
+    var pred = lastPred;
+    var kind = d.hard ? 'hard' : (d.soft ? 'soft' : 'ok');
+    var detail = d.detail || [];
+    if (migrationPromise && !sampleIndexReady) {
+      try { await migrationPromise; } catch (e) {}
+    }
+    var ex = sampleBySrc[src];
+    if (ex) {
+      var latest = await idbGetRecord(SAMPLE_STORE, ex.id);
+      if (latest) ex = latest;
+      else { delete sampleBySrc[src]; ex = null; }
+    }
+    if (ex) {
+      ex.answer = ans;
+      ex.pred = pred;
+      ex.probs = probs;
+      ex.kind = kind;
+      ex.diff = detail;
+      ex.model = MODEL_TAG;
+      ex.img = dataUrl;
+      ex.updatedAt = new Date().toISOString();
+      var okUp = await idbPut(SAMPLE_STORE, ex);
+      if (okUp) { sampleBySrc[src] = ex; sampleById[ex.id] = ex; }
+      return okUp;
+    }
     var rec = {
       id: Date.now(),
       time: new Date().toISOString(),
-      kind: d && d.hard ? 'hard' : (d && d.soft ? 'soft' : 'ok'),
+      kind: kind,
       model: MODEL_TAG,
       src: src,
-      probs: lastProbs,
-      pred: lastPred,
+      probs: probs,
+      pred: pred,
       answer: ans,
-      diff: d && d.detail ? d.detail : [],
+      diff: detail,
       img: dataUrl
     };
-    var ok = await idbPut(SAMPLE_STORE, rec);
-    if (!ok) { delete sampleSrcs[src]; return false; }
-    sampleCount++;
-    updateSampleUi();
-    return true;
+    var okNew = await idbPut(SAMPLE_STORE, rec);
+    if (okNew) {
+      sampleBySrc[src] = rec;
+      sampleById[rec.id] = rec;
+      sampleCount++;
+      updateSampleUi();
+    }
+    return okNew;
   }
 
   async function exportSamples() {
+    if (migrationPromise) { try { await migrationPromise; } catch (e) {} }
     var all = await idbAll(SAMPLE_STORE);
     if (!all.length) { setStatus('还没有保存过样本', '#c00'); return; }
     all.sort(function (a, b) { return a.id - b.id; });
@@ -515,12 +618,14 @@
   }
 
   async function clearSamples() {
+    if (migrationPromise) { try { await migrationPromise; } catch (e) {} }
     var all = await idbAll(SAMPLE_STORE);
     if (!all.length) { setStatus('还没有保存过样本', '#c00'); return; }
     if (!window.confirm('确定清空 ' + all.length + ' 条全部样本？\n\n此操作不可恢复，建议先「导出全部样本」。')) return;
     if (!window.confirm('再次确认：真的要清空这 ' + all.length + ' 条吗？')) return;
     await idbClear(SAMPLE_STORE);
-    sampleSrcs = {};
+    sampleBySrc = {};
+    sampleById = {};
     sampleCount = 0;
     updateSampleUi();
     setStatus('已清空全部样本', '#2c7');
@@ -534,97 +639,83 @@
     setStatus('自动存全部样本：' + (autoSaveAll ? '开' : '关'), '#2c7');
   }
 
-  async function saveMistake() {
-    if (!lastProbs) { setStatus('还没有识别结果，先等识别完成', '#c00'); return; }
-    var dataUrl = captureFull();
-    if (!dataUrl) { setStatus('取图失败，无法保存', '#c00'); return; }
-    var src = (pickImg() || {}).src || '';
-    var rec = {
-      id: Date.now(),
-      time: new Date().toISOString(),
-      kind: 'manual',
-      src: src,
-      probs: lastProbs,
-      pred: lastPred,
-      answer: readAnswer(),
-      diff: [],
-      img: dataUrl
-    };
-    lastSavedId = rec.id;
-    if (src) savedSrcs[src] = 1;
-    var ok = await idbPut(MISTAKE_STORE, rec);
-    await refreshMistakeCount();
-    setStatus(ok ? ('已存误判，共 ' + mistakeCount + ' 张') : '保存失败', ok ? '#2c7' : '#c00');
-  }
-
-  async function exportMistakes() {
-    var all = (await idbAll(MISTAKE_STORE)).filter(function (r) { return r.kind !== 'ok'; });
-    if (!all.length) { setStatus('没有需要导出的误判（改对的已自动剔除）', '#c00'); return; }
-    var blob = new Blob([JSON.stringify({ version: 1, cases: all })], { type: 'application/json' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'pony-mistakes-' + fmtTime() + '.json';
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-  }
-
-  async function viewMistakes() {
-    var all = await idbAll(MISTAKE_STORE);
-    if (!all.length) { setStatus('还没有存过误判', '#c00'); return; }
+  // ============ 查看全部样本 ============
+  async function viewSamples() {
+    if (migrationPromise) { try { await migrationPromise; } catch (e) {} }
+    var all = await idbAll(SAMPLE_STORE);
+    if (!all.length) { setStatus('还没有保存过样本', '#c00'); return; }
     all.sort(function (a, b) { return b.id - a.id; });
-    var html = '<!doctype html><meta charset="utf-8"><title>误判 ' + all.length + ' 条</title>' +
+    var nOk = 0, nBad = 0;
+    all.forEach(function (c) {
+      if (c.kind === 'ok') nOk++;
+      else if (c.kind === 'hard' || c.kind === 'soft') nBad++;
+    });
+    var html = '<!doctype html><meta charset="utf-8"><title>全部样本 ' + all.length + ' 条</title>' +
       '<style>body{margin:0;background:#1b1b1f;color:#e8e8ea;font:13px system-ui,sans-serif}' +
       'h2{padding:10px 12px;margin:0;border-bottom:1px solid #333}' +
+      '.filters{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #2a2a30;position:sticky;top:0;background:#1b1b1f;z-index:5}' +
+      '.fbtn{font:13px system-ui;padding:5px 10px;border-radius:6px;border:1px solid #555;background:#2e2e36;color:#e8e8ea;cursor:pointer}' +
+      '.fbtn.on{background:#4a4a94;border-color:#7c7cff;color:#fff}' +
+      '.fbtn b{font-weight:700;margin-left:2px}' +
       '.c{padding:10px 12px;border-bottom:1px solid #2a2a30}' +
       '.c img{width:100%;max-width:900px;display:block;border-radius:6px;margin-top:6px}' +
       '.m{color:#9a9aa2;margin:4px 0;line-height:1.6}' +
+      '.badge{display:inline-block;padding:1px 7px;border-radius:6px;font-weight:700;font-size:11px}' +
+      '.bk-ok{background:#1d4d35;color:#8ff0b5}.bk-hard{background:#5a2020;color:#ffb4b4}.bk-soft{background:#5a4c18;color:#ffe27a}.bk-unknown{background:#333846;color:#c4c9dc}' +
       '.ed{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}' +
       '.ed label{display:flex;align-items:center;gap:4px;background:#26262c;padding:4px 8px;border-radius:6px}' +
       '.ed input{width:18px;height:18px}' +
       'button{font:13px system-ui;padding:5px 12px;border-radius:6px;border:1px solid #555;background:#2e2e36;color:#e8e8ea}' +
       '.msg{color:#4cd07d;margin-left:8px}</style>' +
-      '<h2>误判 ' + all.length + ' 条（最新在上）· 改完点保存</h2>';
+      '<h2>全部样本 ' + all.length + ' 条（最新在上）· 改完点保存</h2>' +
+      '<div class="filters">' +
+        '<button class="fbtn on" data-f="all">全部 <b id="n-all">' + all.length + '</b></button>' +
+        '<button class="fbtn" data-f="ok">正确 (ok) <b id="n-ok">' + nOk + '</b></button>' +
+        '<button class="fbtn" data-f="bad">误判 (hard+soft) <b id="n-bad">' + nBad + '</b></button>' +
+      '</div>';
     all.forEach(function (c) {
+      var k = (c.kind === 'ok' || c.kind === 'hard' || c.kind === 'soft') ? c.kind : 'unknown';
       var probs = (c.probs || []).map(function (p, i) {
-        return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + ' ' + p.toFixed(2);
+        return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + ' ' + Number(p).toFixed(2);
       }).join(' · ');
-      var predBits = (c.pred || '').split('').map(function (v, i) {
+      var predBits = String(c.pred || '').split('').map(function (v, i) {
         return ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'][i] + (v === '2' ? '?' : v === '1' ? '✓' : '✗');
       }).join(' ');
-      var ans = c.answer && c.answer.length === 6 ? c.answer : (c.pred || '000000').replace(/2/g, '1');
-      var boxes = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'].map(function (k, i) {
-        return '<label><input type="checkbox" value="' + k + '"' + (ans.charAt(i) === '1' ? ' checked' : '') + '>' + k + '</label>';
+      var ans = (c.answer && /^[01]{6}$/.test(c.answer)) ? c.answer : String(c.pred || '000000').replace(/2/g, '1');
+      var boxes = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'].map(function (key, i) {
+        return '<label><input type="checkbox" value="' + key + '"' + (ans.charAt(i) === '1' ? ' checked' : '') + '>' + key + '</label>';
       }).join('');
-      html += '<div class="c" id="c' + c.id + '">' +
-        '<div class="m">' + new Date(c.id).toLocaleString() + ' · <b id="k' + c.id + '">' + (c.kind || 'manual') + '</b>' +
+      var when = c.time ? new Date(c.time).toLocaleString() : new Date(Number(c.id) || Date.now()).toLocaleString();
+      var origin = originLabel(c.src);
+      var model = escHtml(c.model || 'legacy');
+      html += '<div class="c" id="c' + c.id + '" data-kind="' + k + '">' +
+        '<div class="m">' + escHtml(when) + ' · ' + escHtml(origin) + ' · 模型 ' + model +
+        ' · <span class="badge bk-' + k + '" id="k' + c.id + '">' + kindLabel(k) + '</span>' +
         '<br>模型：' + predBits +
-        '<br><span style="color:#6a6a75">' + probs + '</span></div>' +
+        '<br><span style="color:#6a6a75">' + probs + '</span>' +
+        (c.diff && c.diff.length ? '<br>差异：' + escHtml(c.diff.join(' · ')) : '') + '</div>' +
         '<div class="ed">' + boxes + '</div>' +
         '<div><button onclick="saveCase(' + c.id + ')">保存</button> ' +
         '<button onclick="delCase(' + c.id + ')">删除</button><span class="msg" id="m' + c.id + '"></span></div>' +
-        '<img src="' + c.img + '"></div>';
+        (c.img ? '<img src="' + c.img + '">' : '') + '</div>';
     });
     html += '<scr' + 'ipt>' +
-      'var CL=["ts","ra","fs","rd","pp","aj"];' +
-      'function openDB(){return new Promise(function(res){var r=indexedDB.open("hv-pony-model");r.onsuccess=function(){res(r.result);};});}' +
+      'var CL=["ts","ra","fs","rd","pp","aj"], current="all";' +
+      'function openDB(){return new Promise(function(res,rej){var r=indexedDB.open("hv-pony-model");r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};});}' +
       'function readBits(id){var box=document.getElementById("c"+id);var b=CL.map(function(k){var e=box.querySelector("input[value="+JSON.stringify(k)+"]");return e&&e.checked?"1":"0";});return b.join("");}' +
-      'function kindOf(pred,ans){var hard=false,soft=false;for(var i=0;i<6;i++){var p=pred.charAt(i),a=ans.charAt(i);if(p==="2"){if(a!=="2")soft=true;}else if(p!==a)hard=true;}return hard?"hard":(soft?"soft":"ok");}' +
-      'function saveCase(id){var ans=readBits(id);openDB().then(function(db){return new Promise(function(res){var t=db.transaction("mistakes","readwrite").objectStore("mistakes").get(id);t.onsuccess=function(){var rec=t.result;if(!rec){res(null);return;}rec.answer=ans;rec.kind=kindOf(rec.pred||"",ans);var p=db.transaction("mistakes","readwrite").objectStore("mistakes").put(rec);p.onsuccess=function(){res(rec.kind);};};});}).then(function(k){if(k){document.getElementById("k"+id).textContent=k;document.getElementById("m"+id).textContent="已保存（"+k+"）";}});}' +
-      'function delCase(id){if(!confirm("删除这条记录？"))return;openDB().then(function(db){var t=db.transaction("mistakes","readwrite").objectStore("mistakes").delete(id);t.onsuccess=function(){var e=document.getElementById("c"+id);if(e)e.remove();};});}' +
+      'function diffOf(pred,ans){var hard=false,soft=false,detail=[];for(var i=0;i<6;i++){var p=pred.charAt(i),a=ans.charAt(i);if(p==="2"){if(a!=="2"){soft=true;detail.push(CL[i]+":pred2->ans"+a);}}else if(p!==a){hard=true;detail.push(CL[i]+":pred"+p+"->ans"+a);}}return {hard:hard,soft:soft,detail:detail};}' +
+      'function kindOf(pred,ans){var d=diffOf(pred,ans);return d.hard?"hard":(d.soft?"soft":"ok");}' +
+      'function labelOf(k){return k==="ok"?"正确":(k==="hard"?"误判 · hard":(k==="soft"?"误判 · soft":"未标注"));}' +
+      'function refreshCounts(){var cards=document.querySelectorAll(".c");var a=cards.length,ok=0,bad=0;cards.forEach(function(el){var k=el.dataset.kind;if(k==="ok")ok++;else if(k==="hard"||k==="soft")bad++;});document.getElementById("n-all").textContent=a;document.getElementById("n-ok").textContent=ok;document.getElementById("n-bad").textContent=bad;}' +
+      'function applyFilter(f){current=f;document.querySelectorAll(".fbtn").forEach(function(b){b.classList.toggle("on",b.dataset.f===f);});document.querySelectorAll(".c").forEach(function(el){var k=el.dataset.kind;var show=f==="all"||(f==="ok"&&k==="ok")||(f==="bad"&&(k==="hard"||k==="soft"));el.style.display=show?"":"none";});}' +
+      'function saveCase(id){var ans=readBits(id);openDB().then(function(db){return new Promise(function(res){var t=db.transaction("samples","readwrite").objectStore("samples").get(id);t.onsuccess=function(){var rec=t.result;if(!rec){res(null);return;}var d=diffOf(rec.pred||"",ans);rec.answer=ans;rec.kind=d.hard?"hard":(d.soft?"soft":"ok");rec.diff=d.detail;var p=db.transaction("samples","readwrite").objectStore("samples").put(rec);p.onsuccess=function(){res(rec.kind);};p.onerror=function(){res(null);};};});}).then(function(k){if(!k)return;var card=document.getElementById("c"+id);if(card)card.dataset.kind=k;var kb=document.getElementById("k"+id);if(kb){kb.className="badge bk-"+k;kb.textContent=labelOf(k);}document.getElementById("m"+id).textContent="已保存（"+labelOf(k)+"）";refreshCounts();applyFilter(current);});}' +
+      'function delCase(id){if(!confirm("删除这条记录？"))return;openDB().then(function(db){var t=db.transaction("samples","readwrite").objectStore("samples").delete(id);t.onsuccess=function(){var e=document.getElementById("c"+id);if(e)e.remove();refreshCounts();applyFilter(current);};});}' +
+      'document.querySelectorAll(".fbtn").forEach(function(b){b.addEventListener("click",function(){applyFilter(b.dataset.f);});});' +
+      'refreshCounts();applyFilter("all");' +
       '</scr' + 'ipt>';
     var objUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     window.open(objUrl, '_blank');
     setTimeout(function () { URL.revokeObjectURL(objUrl); }, 60000);
-  }
-
-  async function clearMistakes() {
-    var all = await idbAll(MISTAKE_STORE);
-    if (!all.length) { setStatus('还没有存过误判', '#c00'); return; }
-    if (!window.confirm('确定清空 ' + all.length + ' 条误判？\n\n此操作不可恢复，建议先「导出误判」。')) return;
-    if (!window.confirm('再次确认：真的要清空这 ' + all.length + ' 条吗？')) return;
-    await idbClear(MISTAKE_STORE);
-    await refreshMistakeCount();
-    setStatus('已清空误判', '#2c7');
   }
 
   async function updateModel() {
@@ -651,29 +742,13 @@
     });
   }
 
-  function registerSoftMenu() {
-    if (typeof GM_registerMenuCommand !== 'function') return;
-    if (softMenuId !== null && typeof GM_unregisterMenuCommand === 'function') {
-      try { GM_unregisterMenuCommand(softMenuId); } catch (e) {}
-    }
-    softMenuId = GM_registerMenuCommand('自动存黄色：' + (autoSoft ? '开' : '关'), function () {
-      autoSoft = !autoSoft;
-      try { localStorage.setItem('hvpony.autosoft', autoSoft ? '1' : '0'); } catch (e) {}
-      registerSoftMenu();
-      setStatus('自动存黄色：' + (autoSoft ? '开' : '关'), '#2c7');
-    });
-  }
-
   function registerMenu() {
     if (typeof GM_registerMenuCommand !== 'function') return;
-    GM_registerMenuCommand('查看误判', function () { viewMistakes(); });
-    GM_registerMenuCommand('导出误判', function () { exportMistakes(); });
-    GM_registerMenuCommand('清空误判', function () { clearMistakes(); });
-    GM_registerMenuCommand('更新模型', function () { updateModel(); });
+    GM_registerMenuCommand('查看全部样本', function () { viewSamples(); });
     GM_registerMenuCommand('导出全部样本', function () { exportSamples(); });
     GM_registerMenuCommand('清空全部样本', function () { clearSamples(); });
+    GM_registerMenuCommand('更新模型', function () { updateModel(); });
     registerAutoSaveMenu();
-    registerSoftMenu();
   }
 
   function ensureTools() {
@@ -689,12 +764,9 @@
       toolsEl.appendChild(b);
       return b;
     };
-    saveBtn = mk('存误判', function () { saveMistake(); });
     sampleBtn = mk('自动存:开', function () { toggleAutoSaveAll(); });
     updateSampleUi();
     ensureBar().appendChild(toolsEl);
-    refreshMistakeCount();
-    refreshSampleCount();
   }
 
   // ============ 标注 ============
@@ -802,8 +874,6 @@
   }
 
   try {
-    var sv = localStorage.getItem('hvpony.autosoft');
-    if (sv === '0') autoSoft = false;
     var sa = localStorage.getItem('hvpony.autosaveall');
     if (sa === '0') autoSaveAll = false;
   } catch (e) {}
@@ -812,35 +882,18 @@
     if (!e.target || e.target.id !== 'riddleform') return;
     var ans = readAnswer();
     if (!ans) return;
-    if (lastSavedId) { backfillAnswer(lastSavedId, ans); lastSavedId = 0; }
     if (!lastPred) return;
     var d = bitDiff(lastPred, ans);
-    saveSampleRecord(ans, d);
-    if (!d.hard && !d.soft) return;
-    if (!d.hard && !autoSoft) return;
-    var img = pickImg();
-    var src = img ? (img.getAttribute('src') || '') : '';
-    if (src && savedSrcs[src]) return;
-    var dataUrl = captureFull();
-    if (!dataUrl) return;
-    var rec = {
-      id: Date.now(),
-      time: new Date().toISOString(),
-      kind: d.hard ? 'hard' : 'soft',
-      src: src,
-      probs: lastProbs,
-      pred: lastPred,
-      answer: ans,
-      diff: d.detail,
-      img: dataUrl
-    };
-    idbPut(MISTAKE_STORE, rec);
-    if (src) savedSrcs[src] = 1;
-    setStatus((d.hard ? '已自动存误判（模型判错）' : '已自动存边界样本（黄色）'), '#2c7');
+    saveSampleRecord(ans, d).then(function (ok) {
+      if (ok) setStatus('已自动存样本（' + (d.hard ? 'hard' : (d.soft ? 'soft' : 'ok')) + '）', '#2c7');
+    });
   }, true);
 
   registerMenu();
-  refreshSampleCount();
+  migrationPromise = migrateLegacyMistakes()
+    .catch(function (e) { console.warn('[hv-pony] 迁移旧误判失败:', e); })
+    .then(refreshSampleIndex)
+    .catch(function (e) { console.warn('[hv-pony] 加载样本索引失败:', e); });
 
   new MutationObserver(function () { check(); }).observe(document.documentElement, { childList: true, subtree: true });
   setInterval(check, 1000);

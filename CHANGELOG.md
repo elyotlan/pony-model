@@ -2,6 +2,14 @@
 
 ## 2026-12-17
 
+### 延迟探针 1.7.6
+
+- HUD 折叠/展开状态记入 localStorage，刷新后保持；折叠时只显示 Late，点击展开
+- 状态上限补齐：reqs 500 / transitions 300 / pages 100 / events 300 / longtasks 100
+- saveState 超过约 2.5MB 时进一步裁剪旧 reqs/events/transitions，避免 sessionStorage 配额溢出
+- 更新版本时保留当前 session 抓包（允许旧 schema 读取）
+- 折叠状态与位置仅占 localStorage 极小空间；抓包数据在 sessionStorage，按标签页隔离，关标签页即清除
+
 ### Portrait UI 0.9.106
 
 - 恢复 fitPaperDoll()（之前直接 return；纸娃娃缩放重新生效，可用 CSS 自行隐藏）

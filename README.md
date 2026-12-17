@@ -9,7 +9,7 @@
 | 提醒助手 | `scripts/Riddle-Notification.user.js` | 4.44 | 页面提醒、屏幕常亮、音频保活、结算亮屏、AJAX 换页快速恢复自动 |
 | 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.106 | 手机端页面布局重排与触屏导航；JPX auto 省电/降载；恢复纸娃娃缩放 |
 | 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.8 | 在目标区域旁显示图像分类置信度；samples 唯一数据源，支持查看全部/正确/误判 |
-| 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.5 | 回合/换页延迟、事件时间线、启动空闲单独统计、TPS 计时拆分、同页 GET 识别 |
+| 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.6 | 回合/换页延迟、事件时间线、TPS 计时拆分、折叠记忆 Late、状态上限 |
 | TPS 节流（Buglight 原作 fork） | `scripts/HV-TPS-Trick.user.js` | 4.12.0 | 4.11 + 事件驱动槽位 + lastTiming；253ms/窗口/串行语义不变 |
 
 ## 模型

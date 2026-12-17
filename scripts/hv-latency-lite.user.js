@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV Latency Lite
 // @namespace    hv-latency-lite
-// @version      1.7.5
+// @version      1.7.6
 // @description  延迟探针 v1.7：回合/换页延迟、TPS/事件时间线、整页刷新、自动区分启动与尾声（不计入回合指标）
 // @match        *://*.hentaiverse.org/*
 // @run-at       document-start
@@ -14,9 +14,13 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.7.5';
+  var VERSION = '1.7.6';
   var STORE = 'hv_latency_lite_v175';
   var MAX_REQS = 500;
+  var MAX_TRANSITIONS = 300;
+  var MAX_PAGES = 100;
+  var MAX_EVENTS = 300;
+  var MAX_LONGTASKS = 100;
   var CONFIG = {
     turnUrlIncludes: ['/json', 'battlesubmit', 's=Battle'],
     pageUrlIncludes: ['s=Battle', 'same-page'],
@@ -52,6 +56,7 @@
   var navCaptured = false;
   var hudHost = null, hudShadow = null, hudBox = null, hudText = null, hudCollapsed = false;
   var HUD_POS_KEY = 'hv_latency_lite_hudpos_v1';
+  var HUD_COLLAPSED_KEY = 'hv_latency_lite_hud_collapsed';
   var hudPositioned = false;
   var hudDrag = null;
   var hudMovedUntil = 0;
@@ -74,9 +79,31 @@
     };
   }
 
+  function trimStateCaps() {
+    if (!state) return;
+    if (state.reqs && state.reqs.length > MAX_REQS) state.reqs.splice(0, state.reqs.length - MAX_REQS);
+    if (state.events && state.events.length > MAX_EVENTS) state.events.splice(0, state.events.length - MAX_EVENTS);
+    if (state.longtasks && state.longtasks.length > MAX_LONGTASKS) state.longtasks.splice(0, state.longtasks.length - MAX_LONGTASKS);
+    if (state.transitions && state.transitions.length > MAX_TRANSITIONS) state.transitions.splice(0, state.transitions.length - MAX_TRANSITIONS);
+    if (state.pages && state.pages.length > MAX_PAGES) {
+      var first = state.pages[0];
+      state.pages = state.pages.slice(1).slice(-(MAX_PAGES - 1));
+      state.pages.unshift(first);
+    }
+  }
   function saveState() {
     if (!state) return;
-    try { sessionStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
+    try {
+      trimStateCaps();
+      var json = JSON.stringify(state);
+      if (json.length > 2500000) {
+        state.reqs = state.reqs.slice(-200);
+        state.events = state.events.slice(-100);
+        state.transitions = state.transitions.slice(-100);
+        json = JSON.stringify(state);
+      }
+      sessionStorage.setItem(STORE, json);
+    } catch (e) {}
   }
 
   function scheduleSave() {
@@ -92,8 +119,14 @@
   function initState() {
     var prev = null;
     try { prev = JSON.parse(sessionStorage.getItem(STORE) || 'null'); } catch (e) {}
-    if (prev && prev.version === VERSION && prev.sessionId && Array.isArray(prev.reqs)) {
+    if (prev && prev.sessionId && Array.isArray(prev.reqs) && Array.isArray(prev.pages)) {
       state = prev;
+      state.version = VERSION;
+      state.reqs = state.reqs || [];
+      state.pages = state.pages || [];
+      state.transitions = state.transitions || [];
+      state.events = state.events || [];
+      state.longtasks = state.longtasks || [];
       state.pageSeq = (state.pageSeq || 0) + 1;
       var last = state.pages && state.pages.length ? state.pages[state.pages.length - 1] : null;
       prevInfo = last ? {
@@ -116,6 +149,7 @@
       firstTurn: null
     };
     state.pages.push(page);
+    trimStateCaps();
     saveState();
   }
 
@@ -214,6 +248,7 @@
       };
       navTransition = tr;
       state.transitions.push(tr);
+      if (state.transitions.length > MAX_TRANSITIONS) state.transitions.splice(0, state.transitions.length - MAX_TRANSITIONS);
     }
     if (navTransition) {
       var nt = navTransition;
@@ -277,7 +312,7 @@
     }
     state.events = state.events || [];
     state.events.push(ev);
-    if (state.events.length > 300) state.events.shift();
+    if (state.events.length > MAX_EVENTS) state.events.splice(0, state.events.length - MAX_EVENTS);
     if (lastPageGetTr && lastPageGetTr.nextTurnWall == null) {
       attachEventToTr(lastPageGetTr, ev);
     }
@@ -375,6 +410,7 @@
     };
     xhrTransitions.push(tr);
     state.transitions.push(tr);
+    if (state.transitions.length > MAX_TRANSITIONS) state.transitions.splice(0, state.transitions.length - MAX_TRANSITIONS);
     (state.events || []).forEach(function (ev) {
       if (ev.wall >= rec.w0) attachEventToTr(tr, ev);
     });
@@ -397,6 +433,7 @@
     if (rec.penaltyHits == null) rec.penaltyHits = [];
     state.reqs.push(rec);
     if (state.reqs.length > MAX_REQS) state.reqs.splice(0, state.reqs.length - MAX_REQS);
+    if (state.transitions.length > MAX_TRANSITIONS) state.transitions.splice(0, state.transitions.length - MAX_TRANSITIONS);
     if (rec.cat === 'turn-post') {
       state.lastTurnEndWall = rec.w2;
       noteTurn(rec);
@@ -514,7 +551,7 @@
       var po = new PerformanceObserver(function (list) {
         list.getEntries().forEach(function (e) {
           state.longtasks.push({ start: round(e.startTime), duration: round(e.duration) });
-          if (state.longtasks.length > 100) state.longtasks.shift();
+          if (state.longtasks.length > MAX_LONGTASKS) state.longtasks.splice(0, state.longtasks.length - MAX_LONGTASKS);
         });
         saveState();
       });
@@ -793,6 +830,7 @@
       'button{font:10.5px system-ui;padding:2px 7px;border-radius:5px;border:1px solid #666;background:#2c2f3a;color:#fff}' +
       '.mini{background:rgba(18,18,22,.9);color:#9ecbff;border:1px solid #555;border-radius:8px;padding:5px 8px;font:11px system-ui;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}' +
       '</style><div id="wrap"></div>';
+    try { hudCollapsed = localStorage.getItem(HUD_COLLAPSED_KEY) === '1'; } catch (e) {}
     document.body.appendChild(hudHost);
     bindHudDrag();
     renderHUD();
@@ -801,18 +839,23 @@
     window.addEventListener('orientationchange', function () { setTimeout(clampHudToViewport, 150); });
   }
 
+  function setHudCollapsed(on) {
+    hudCollapsed = !!on;
+    try { localStorage.setItem(HUD_COLLAPSED_KEY, hudCollapsed ? '1' : '0'); } catch (e) {}
+    renderHUD();
+    setTimeout(clampHudToViewport, 0);
+  }
+
   function renderHUD() {
     if (!hudShadow || !state) return;
     var wrap = hudShadow.getElementById('wrap');
     if (!wrap) return;
     if (hudCollapsed) {
-      wrap.innerHTML = '<div class="mini">HV Lite 1.7.5 ▸</div>';
+      wrap.innerHTML = '<div class="mini">Late</div>';
       var mini = wrap.firstElementChild;
       if (mini) mini.onclick = function () {
         if (Date.now() < hudMovedUntil) return;
-        hudCollapsed = false;
-        renderHUD();
-        setTimeout(clampHudToViewport, 0);
+        setHudCollapsed(false);
       };
       return;
     }
@@ -833,10 +876,10 @@
     } else {
       line += '等待回合/页面切换…';
     }
-    wrap.innerHTML = '<div class="box"><div class="t"><span>HV Latency Lite 1.7.5</span><span id="dot">●</span></div><div class="l" id="txt"></div><div class="b"><button id="exp">导出</button><button id="rst">重置</button><button id="min">—</button></div></div>';
+    wrap.innerHTML = '<div class="box"><div class="t"><span>HV Latency Lite 1.7.6</span><span id="dot">●</span></div><div class="l" id="txt"></div><div class="b"><button id="exp">导出</button><button id="rst">重置</button><button id="min">—</button></div></div>';
     wrap.querySelector('#txt').textContent = line;
     wrap.querySelector('#exp').onclick = exportNow;
-    wrap.querySelector('#min').onclick = function () { hudCollapsed = true; renderHUD(); setTimeout(clampHudToViewport, 0); };
+    wrap.querySelector('#min').onclick = function () { setHudCollapsed(true); };
     wrap.querySelector('#rst').onclick = function () {
       if (!confirm('清空本探针的当前抓包会话？')) return;
       resetAll();

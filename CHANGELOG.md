@@ -2,6 +2,12 @@
 
 ## 2026-12-17
 
+### 延迟探针与 TPS 镜像
+
+- 收录 scripts/hv-latency-lite.user.js 1.7.2 和 scripts/HV-TPS-Trick.user.js 4.11.0，便于通过 raw 地址安装/更新
+- TPS 为 Buglight 原作镜像，仅增加 @downloadURL / @updateURL，逻辑未改
+- 延迟探针 1.7.2：保存/HUD 防抖、probeCost、启动空闲与换页中断单独统计
+
 ### Riddle-Notification 4.44-plus
 
 - JPX AJAX 换页派发的合成 DOMContentLoaded 提前到 20ms 后再恢复自动（原 500ms）；真实整页加载仍保留 500ms

@@ -2,11 +2,12 @@
 
 ## 2026-12-17
 
-### 延迟探针与 TPS 镜像
+### 延迟探针 1.7.3
 
-- 收录 scripts/hv-latency-lite.user.js 1.7.2 和 scripts/HV-TPS-Trick.user.js 4.11.0，便于通过 raw 地址安装/更新
-- TPS 为 Buglight 原作镜像，仅增加 @downloadURL / @updateURL，逻辑未改
-- 延迟探针 1.7.2：保存/HUD 防抖、probeCost、启动空闲与换页中断单独统计
+- 收录 scripts/hv-latency-lite.user.js 1.7.3，支持通过 raw 地址安装/更新
+- 将 queueDelay 更名为 sendToLoadstart：tStart - t0，即 send() 调用到 loadstart 事件的时间，不等于 TPS 排队
+- 1.7.2 已含保存/HUD 防抖、probeCost、启动空闲与换页中断单独统计
+- 移除 TPS Trick 镜像；TPS Trick 为 Buglight 作品，请从原作者处获取
 
 ### Riddle-Notification 4.44-plus
 

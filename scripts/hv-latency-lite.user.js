@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV Latency Lite
 // @namespace    hv-latency-lite
-// @version      1.7.3
+// @version      1.7.4
 // @description  延迟探针 v1.7：回合/换页延迟、TPS/事件时间线、整页刷新、自动区分启动与尾声（不计入回合指标）
 // @match        *://*.hentaiverse.org/*
 // @run-at       document-start
@@ -14,8 +14,8 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.7.3';
-  var STORE = 'hv_latency_lite_v173';
+  var VERSION = '1.7.4';
+  var STORE = 'hv_latency_lite_v174';
   var MAX_REQS = 500;
   var CONFIG = {
     turnUrlIncludes: ['/json', 'battlesubmit', 's=Battle'],
@@ -422,6 +422,15 @@
       if (rec.cat === 'other') { /* still recorded */ }
       this.addEventListener('loadstart', function () {
         rec.tStart = round(pnow()); rec.wStart = wall();
+        if (rec.cat === 'turn-post') {
+          try {
+            var tps = window.__HV_TPS && window.__HV_TPS.lastTiming;
+            if (tps) rec.tps = {
+              enter: tps.enter, send: tps.send,
+              floor: tps.floor, window: tps.window, slot: tps.slot, recheck: tps.recheck, total: tps.total
+            };
+          } catch (e) {}
+        }
       }, { once: true });
       this.addEventListener('readystatechange', function () {
         if (self.readyState === 2 && rec.tHeaders == null) rec.tHeaders = round(pnow());
@@ -642,7 +651,14 @@
       responseProcess: stats(proc),
       probeCost: stats(turns.map(function (r) { return r.probeMs; })),
       localReact: stats(react),
-      sendToLoadstart: stats(queue), // tStart - t0: send() call -> loadstart event; NOT pure TPS queue
+      sendToLoadstart: stats(queue), // tStart - t0: send() call -> loadstart event
+      tpsWait: stats(turns.map(function (r) { return r.tps ? r.tps.total : null; })),
+      tpsFloor: stats(turns.map(function (r) { return r.tps ? r.tps.floor : null; })),
+      tpsWindow: stats(turns.map(function (r) { return r.tps ? r.tps.window : null; })),
+      tpsSlot: stats(turns.map(function (r) { return r.tps ? r.tps.slot : null; })),
+      tpsRecheck: stats(turns.map(function (r) { return r.tps ? r.tps.recheck : null; })),
+      tpsCallLag: stats(turns.map(function (r) { return r.tps ? r.tps.enter - r.t0 : null; })),
+      loadstartLag: stats(turns.map(function (r) { return r.tps ? r.tStart - r.tps.send : null; })),
       sendInterval: stats(sendInt),
       realSendInterval: stats(realInt),
       under253_send: underSend,
@@ -782,7 +798,7 @@
     var wrap = hudShadow.getElementById('wrap');
     if (!wrap) return;
     if (hudCollapsed) {
-      wrap.innerHTML = '<div class="mini">HV Lite 1.7.3 ▸</div>';
+      wrap.innerHTML = '<div class="mini">HV Lite 1.7.4 ▸</div>';
       var mini = wrap.firstElementChild;
       if (mini) mini.onclick = function () {
         if (Date.now() < hudMovedUntil) return;
@@ -797,7 +813,7 @@
     var line = '';
     line += '回合 ' + s.turns + ' · 页 ' + state.pages.length + ' · XHR页 ' + s.pageGets + ' · 导航 ' + s.navigationTransitions.count + '\n';
     if (lt) {
-      line += '最近回合 RTT ' + round(lt.t1 - lt.tStart) + ' / TTFB ' + (lt.ttfb == null ? '-' : lt.ttfb) + ' / 反应 ' + (s.localReact.median == null ? '-' : s.localReact.median) + ' / 探针 ' + (s.probeCost.median == null ? '-' : s.probeCost.median) + '\n';
+      line += '最近回合 RTT ' + round(lt.t1 - lt.tStart) + ' / TTFB ' + (lt.ttfb == null ? '-' : lt.ttfb) + ' / 反应 ' + (s.localReact.median == null ? '-' : s.localReact.median) + ' / TPS ' + (s.tpsWait.median == null ? '-' : s.tpsWait.median) + ' / 探针 ' + (s.probeCost.median == null ? '-' : s.probeCost.median) + '\n';
       line += 'send ' + round(lt.t0) + ' · real ' + round(lt.tStart) + ' · 间隔 min ' + s.realSendInterval.min + ' / <253 ' + s.under253_real + '\n';
     }
     if (ln) {
@@ -809,7 +825,7 @@
     } else {
       line += '等待回合/页面切换…';
     }
-    wrap.innerHTML = '<div class="box"><div class="t"><span>HV Latency Lite 1.7.3</span><span id="dot">●</span></div><div class="l" id="txt"></div><div class="b"><button id="exp">导出</button><button id="rst">重置</button><button id="min">—</button></div></div>';
+    wrap.innerHTML = '<div class="box"><div class="t"><span>HV Latency Lite 1.7.4</span><span id="dot">●</span></div><div class="l" id="txt"></div><div class="b"><button id="exp">导出</button><button id="rst">重置</button><button id="min">—</button></div></div>';
     wrap.querySelector('#txt').textContent = line;
     wrap.querySelector('#exp').onclick = exportNow;
     wrap.querySelector('#min').onclick = function () { hudCollapsed = true; renderHUD(); setTimeout(clampHudToViewport, 0); };

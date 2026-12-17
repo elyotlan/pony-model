@@ -2,6 +2,12 @@
 
 ## 2026-12-17
 
+### TPS Trick 4.12 fork 与延迟探针 1.7.4
+
+- TPS 4.12 基于 Buglight 4.11：acquireSlot 改事件驱动（去掉 5ms 轮询），暴露 __HV_TPS.lastTiming；253ms 下限、1000ms 窗口、串行语义不变
+- 延迟探针 1.7.4 读取 lastTiming：新增 tpsWait / tpsFloor / tpsWindow / tpsSlot / tpsRecheck / tpsCallLag / loadstartLag
+- 横屏 + Buglight 数据：sendToLoadstart 中位 2ms；TPS 等待仅 floor，window/slot 为 0
+
 ### 延迟探针 1.7.3
 
 - 收录 scripts/hv-latency-lite.user.js 1.7.3，支持通过 raw 地址安装/更新

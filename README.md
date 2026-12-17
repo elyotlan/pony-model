@@ -9,7 +9,8 @@
 | 提醒助手 | `scripts/Riddle-Notification.user.js` | 4.44 | 页面提醒、屏幕常亮、音频保活、结算亮屏、AJAX 换页快速恢复自动 |
 | 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.105 | 手机端页面布局重排与触屏导航 |
 | 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.8 | 在目标区域旁显示图像分类置信度；samples 唯一数据源，支持查看全部/正确/误判 |
-| 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.3 | 回合/换页延迟、事件时间线、启动空闲单独统计 |
+| 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.4 | 回合/换页延迟、事件时间线、启动空闲单独统计、TPS 计时拆分 |
+| TPS 节流（Buglight 原作 fork） | `scripts/HV-TPS-Trick.user.js` | 4.12.0 | 4.11 + 事件驱动槽位 + lastTiming；253ms/窗口/串行语义不变 |
 
 ## 模型
 
@@ -41,7 +42,8 @@ pony-model/
 │   ├── Riddle-Notification.user.js
 │   ├── hv-portrait.user.js
 │   ├── hv-pony-assist.user.js
-│   └── hv-latency-lite.user.js
+│   ├── hv-latency-lite.user.js
+│   └── HV-TPS-Trick.user.js
 └── models/
     ├── model_v6_fp32.onnx
     └── model_v5_fp32.onnx
@@ -53,7 +55,7 @@ pony-model/
 - 图像分类助手已切换到 `models/model_v6_fp32.onnx`；v5 暂时保留用于回退。
 - 图像分类助手 5.7 默认自动保存每道验证码图片和你的选项到本地 `samples`；可在菜单或状态条按钮关闭。
 - 模型文件约 16 MB，会优先从 jsDelivr 加载，失败后回退到 GitHub raw。
-- TPS Trick 为 Buglight 作品，本仓库不再镜像；请从原作者处获取。
+- TPS Trick 4.12 为基于 Buglight 4.11 的本地 fork（仅增加计时与槽位事件驱动，节流语义不变）；原作 Buglight。
 
 ## 更新日志
 

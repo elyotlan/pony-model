@@ -2,6 +2,13 @@
 
 ## 2026-12-17
 
+### Portrait UI 0.9.106
+
+- 恢复 fitPaperDoll()（之前直接 return；纸娃娃缩放重新生效，可用 CSS 自行隐藏）
+- 新增 JPX auto-slim：auto/waiting 时忽略仅 #textlog 内的 mutation、全量 hvmSyncNow 节流到 500ms、暂停 guardDebuffs / patchCards / expbar observer
+- 离开 auto（含 AJAX 换页瞬间的 manual）立即同步刷新被暂停部分，不做 300ms 迟滞
+- html 增加 hvm-auto-slim class，方便自定义在自动战斗时隐藏元素
+
 ### 延迟探针 1.7.5
 
 - 修复 page-get 识别：GET 当前页面（如 https://alt.hentaiverse.org/）未匹配 s=Battle 时被记为 other，导致换页统计为 0

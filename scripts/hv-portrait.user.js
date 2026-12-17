@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.105
+// @version      0.9.106
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -2676,7 +2676,6 @@ html.hvm #hvm-top #hvm-re-mirror {
   }
 
   function fitPaperDoll() {
-    return;
     var wrap = document.getElementById('hvpd');
     var bp = document.getElementById('hvpd-bp');
     if (!wrap || !bp) return;
@@ -2788,11 +2787,15 @@ html.hvm #hvm-top #hvm-re-mirror {
   }
 
   function setupBattleObserver() {
-    updateFighting(); guardDebuffs(); groupEffectDurations();
+    updateFighting();
+    if (!hvmAutoSlim) { guardDebuffs(); groupEffectDurations(); }
     var pane = document.getElementById('pane_monster');
     if (!pane || pane.dataset.hvmObs === '1') return;
     pane.dataset.hvmObs = '1';
-    new MutationObserver(function () { updateFighting(); guardDebuffs(); groupEffectDurations(); }).observe(pane, { childList: true, subtree: true });
+    new MutationObserver(function () {
+      if (hvmAutoSlim) return;
+      updateFighting(); guardDebuffs(); groupEffectDurations();
+    }).observe(pane, { childList: true, subtree: true });
   }
 
   function addPortraitToggle() {
@@ -3245,27 +3248,29 @@ html.hvm #hvm-top #hvm-re-mirror {
         };
       });
     }
+    hvmPatchCards = patchCards;
     patchCards();
     var pane = document.getElementById('pane_monster');
-    if (pane) new MutationObserver(patchCards).observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ['onclick'] });
+    if (pane) new MutationObserver(function () { if (hvmAutoSlim) return; patchCards(); }).observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ['onclick'] });
   }
   function setupExpBarFix() {
     var bar = document.getElementById('expbar');
     if (!bar || bar._hvmExpObs) return;
-    bar._hvmExpObs = new MutationObserver(function () {
+    function syncExpBar() {
       var w = bar.style.width || '';
       if (!/px$/i.test(w)) return;
       var px = parseFloat(w);
       if (!isFinite(px)) return;
       var pct = Math.max(0, Math.min(100, px / 1234 * 100));
       bar.style.setProperty('width', pct + '%', 'important');
+    }
+    hvmSyncExpBar = syncExpBar;
+    bar._hvmExpObs = new MutationObserver(function () {
+      if (hvmAutoSlim) return;
+      syncExpBar();
     });
     bar._hvmExpObs.observe(bar, { attributes: true, attributeFilter: ['style'] });
-    var w0 = bar.style.width || '';
-    if (/px$/i.test(w0)) {
-      var px0 = parseFloat(w0);
-      if (isFinite(px0)) bar.style.setProperty('width', Math.max(0, Math.min(100, px0 / 1234 * 100)) + '%', 'important');
-    }
+    syncExpBar();
   }
   function fixHvutConfigFooter() {
     var footer = document.querySelector('.hvut-cfg-div footer');
@@ -3313,11 +3318,84 @@ html.hvm #hvm-top #hvm-re-mirror {
     var cfgFooter = document.querySelector('.hvut-cfg-div footer');
     if (cfgFooter && !hvmSizeSeen.has(cfgFooter)) { hvmSizeSeen.add(cfgFooter); hvmSizeObs.observe(cfgFooter); }
   }
+  var hvmAutoSlim = false;
+  var hvmJpxWidget = null;
+  var hvmJpxStateObs = null;
+  var hvmAutoSyncTimer = null;
+  var hvmLastSyncAt = 0;
+  var hvmPatchCards = null;
+  var hvmSyncExpBar = null;
+
+  function hvmReadJpxState() {
+    if (document.getElementById('riddlemaster')) return 'manual';
+    if (document.querySelector('#btcp img[src$="finishbattle.png"], img[src$="finishbattle.png"]')) return 'manual';
+    var w = document.getElementById('ctrl-widget');
+    if (!w) return 'manual';
+    var st = w.dataset && w.dataset.battleState;
+    if (!st) {
+      var card = w.querySelector && w.querySelector('.jpx-widget-card[data-battle-state]');
+      if (card && card.dataset) st = card.dataset.battleState;
+    }
+    if (st) return st;
+    try {
+      var bg = getComputedStyle(w).backgroundColor || '';
+      if (bg.indexOf('255, 255, 85') >= 0) return 'waiting';
+      if (bg.indexOf('68, 255, 68') >= 0) return 'auto';
+    } catch (e) {}
+    return 'manual';
+  }
+  function hvmIsJpxAuto() {
+    var st = hvmReadJpxState();
+    return st === 'auto' || st === 'waiting';
+  }
+  function hvmRefreshManualParts() {
+    try { updateFighting(); } catch (e) {}
+    try { guardDebuffs(); } catch (e) {}
+    try { groupEffectDurations(); } catch (e) {}
+    try { if (hvmPatchCards) hvmPatchCards(); } catch (e) {}
+    try { if (hvmSyncExpBar) hvmSyncExpBar(); } catch (e) {}
+  }
+  function hvmSetAutoSlim(on) {
+    on = !!on;
+    if (on === hvmAutoSlim) return;
+    hvmAutoSlim = on;
+    window.__hvmAutoSlim = on;
+    document.documentElement.classList.toggle('hvm-auto-slim', on);
+    if (!on) {
+      if (hvmAutoSyncTimer) { clearTimeout(hvmAutoSyncTimer); hvmAutoSyncTimer = null; }
+      // 离开 auto（包括 AJAX 换页瞬间的 manual）立即刷新被暂停部分，不做迟滞
+      hvmRefreshManualParts();
+      hvmQueueSync(true);
+    }
+  }
+  function hvmBindJpxState() {
+    var w = document.getElementById('ctrl-widget');
+    if (w && w !== hvmJpxWidget) {
+      hvmJpxWidget = w;
+      if (hvmJpxStateObs) { try { hvmJpxStateObs.disconnect(); } catch (e) {} }
+      hvmJpxStateObs = new MutationObserver(function () { hvmSetAutoSlim(hvmIsJpxAuto()); });
+      try { hvmJpxStateObs.observe(w, { attributes: true, subtree: true, attributeFilter: ['data-battle-state', 'style', 'class'] }); } catch (e) {}
+    }
+    hvmSetAutoSlim(hvmIsJpxAuto());
+  }
+  function hvmMutationsAreLogOnly(muts) {
+    if (!muts || !muts.length) return false;
+    for (var i = 0; i < muts.length; i++) {
+      var t = muts[i].target;
+      if (t && t.nodeType !== 1) t = t.parentElement;
+      if (!t || !t.closest || !t.closest('#textlog')) return false;
+    }
+    return true;
+  }
+
   function hvmSyncNow() {
+    hvmLastSyncAt = Date.now();
+    hvmBindJpxState();
     hvmObserveSizes();
     if (document.getElementById('pane_completion')) setupCompletion();
     placeBattleCompletion();
     setupExpBarFix();
+    fitPaperDoll();
     setupPaperDollPinch();
     setupRiddleZoom();
     ensureHvutBottom();
@@ -3331,7 +3409,7 @@ html.hvm #hvm-top #hvm-re-mirror {
     fixSkillPanes();
     fixMessageBoxes();
     updateFighting();
-    guardDebuffs();
+    if (!hvmAutoSlim) guardDebuffs();
     groupEffectDurations();
     setupBattleObserver();
     buildBattleNav();
@@ -3342,8 +3420,17 @@ html.hvm #hvm-top #hvm-re-mirror {
     if (document.querySelector('.hv-tip')) clampHvTips();
     if (document.getElementById('riddleform') || document.getElementById('riddlemaster')) forceFit();
   }
-  function hvmQueueSync() {
+  function hvmQueueSync(force) {
     if (hvmSyncQueued) return;
+    if (hvmAutoSlim && force !== true) {
+      var wait = 500 - (Date.now() - hvmLastSyncAt);
+      if (wait > 0) {
+        if (!hvmAutoSyncTimer) {
+          hvmAutoSyncTimer = setTimeout(function () { hvmAutoSyncTimer = null; hvmQueueSync(); }, wait);
+        }
+        return;
+      }
+    }
     hvmSyncQueued = true;
     requestAnimationFrame(function () {
       hvmSyncQueued = false;
@@ -3351,7 +3438,10 @@ html.hvm #hvm-top #hvm-re-mirror {
     });
   }
   function hvmStartObservers() {
-    hvmDocObs = new MutationObserver(hvmQueueSync);
+    hvmDocObs = new MutationObserver(function (muts) {
+      if (hvmAutoSlim && hvmMutationsAreLogOnly(muts)) return;
+      hvmQueueSync();
+    });
     hvmDocObs.observe(document.documentElement, { childList: true, subtree: true });
     if (window.ResizeObserver) {
       hvmSizeObs = new ResizeObserver(hvmQueueSync);

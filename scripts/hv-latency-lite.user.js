@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV Latency Lite
 // @namespace    hv-latency-lite
-// @version      1.7.4
+// @version      1.7.5
 // @description  延迟探针 v1.7：回合/换页延迟、TPS/事件时间线、整页刷新、自动区分启动与尾声（不计入回合指标）
 // @match        *://*.hentaiverse.org/*
 // @run-at       document-start
@@ -14,12 +14,12 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.7.4';
-  var STORE = 'hv_latency_lite_v174';
+  var VERSION = '1.7.5';
+  var STORE = 'hv_latency_lite_v175';
   var MAX_REQS = 500;
   var CONFIG = {
     turnUrlIncludes: ['/json', 'battlesubmit', 's=Battle'],
-    pageUrlIncludes: ['s=Battle'],
+    pageUrlIncludes: ['s=Battle', 'same-page'],
     captureRespKeys: true,
     capturePenalty: true
   };
@@ -123,8 +123,16 @@
     method = String(method || 'GET').toUpperCase();
     url = String(url || '');
     var cat = 'other';
+    var pageLike = /s=Battle/i.test(url);
+    if (!pageLike && method === 'GET') {
+      try {
+        var a = new URL(url, location.href), b = new URL(location.href);
+        if (a.origin === b.origin && a.pathname === b.pathname &&
+            (a.search === b.search || !a.search || /s=Battle/i.test(a.search))) pageLike = true;
+      } catch (e) {}
+    }
     if (method === 'POST' && (/\/json(?:\?|$)/i.test(url) || /battlesubmit/i.test(url))) cat = 'turn-post';
-    else if (method === 'GET' && /s=Battle/i.test(url)) cat = 'page-get';
+    else if (method === 'GET' && pageLike) cat = 'page-get';
     else if (method === 'POST' && /s=Battle/i.test(url)) cat = 'turn-post';
     return { cat: cat, isTurn: cat === 'turn-post' };
   }
@@ -798,7 +806,7 @@
     var wrap = hudShadow.getElementById('wrap');
     if (!wrap) return;
     if (hudCollapsed) {
-      wrap.innerHTML = '<div class="mini">HV Lite 1.7.4 ▸</div>';
+      wrap.innerHTML = '<div class="mini">HV Lite 1.7.5 ▸</div>';
       var mini = wrap.firstElementChild;
       if (mini) mini.onclick = function () {
         if (Date.now() < hudMovedUntil) return;
@@ -825,7 +833,7 @@
     } else {
       line += '等待回合/页面切换…';
     }
-    wrap.innerHTML = '<div class="box"><div class="t"><span>HV Latency Lite 1.7.4</span><span id="dot">●</span></div><div class="l" id="txt"></div><div class="b"><button id="exp">导出</button><button id="rst">重置</button><button id="min">—</button></div></div>';
+    wrap.innerHTML = '<div class="box"><div class="t"><span>HV Latency Lite 1.7.5</span><span id="dot">●</span></div><div class="l" id="txt"></div><div class="b"><button id="exp">导出</button><button id="rst">重置</button><button id="min">—</button></div></div>';
     wrap.querySelector('#txt').textContent = line;
     wrap.querySelector('#exp').onclick = exportNow;
     wrap.querySelector('#min').onclick = function () { hudCollapsed = true; renderHUD(); setTimeout(clampHudToViewport, 0); };

@@ -2,6 +2,12 @@
 
 ## 2026-12-17
 
+### 延迟探针 1.7.5
+
+- 修复 page-get 识别：GET 当前页面（如 https://alt.hentaiverse.org/）未匹配 s=Battle 时被记为 other，导致换页统计为 0
+- 同源同 pathname 的 GET（同 query / 空 query / s=Battle）归为 page-get；资源请求不变
+- 竖屏 + TPS 4.12 数据：sendToLoadstart 中位 1ms；tpsWait 中位 1ms；floor/window/slot 最大 1–2ms；localReact 中位 13ms
+
 ### TPS Trick 4.12 fork 与延迟探针 1.7.4
 
 - TPS 4.12 基于 Buglight 4.11：acquireSlot 改事件驱动（去掉 5ms 轮询），暴露 __HV_TPS.lastTiming；253ms 下限、1000ms 窗口、串行语义不变

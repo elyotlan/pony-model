@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV Stamina Range
 // @namespace    hentaiverse
-// @version      0.2.9
+// @version      0.2.10
 // @description  估算当前精力的数值范围；重置时可手动填写小数上下限，留空使用默认范围
 // @author       szu
 // @match        *://*.hentaiverse.org/*
@@ -32,6 +32,7 @@
 0.2.7: 点击精力控件，可以播报一些可能有用的信息。
 0.2.8: 修BUG
  0.2.9: 重置改为弹窗填写上下限（留空默认 stamina~stamina+0.99）；基数变化时按取消处理，只刷新不改旧数据
+ 0.2.10: 恢复 DOMContentLoaded 监听，修复 JPX AJAX 战斗后续回合不触发 main 的回归
 */
 (function () {
     'use strict';
@@ -61,8 +62,10 @@
     init();
 
     function init() {
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', main);
-        else main();
+        // 必须始终监听：JPX 的 AJAX 换页/重建会派发合成 DOMContentLoaded，
+        // 原版靠它继续累加战斗回合；Tampermonkey document-idle 下也不能省略。
+        document.addEventListener('DOMContentLoaded', main);
+        if (document.readyState !== 'loading') main();
     }
 
     function main() {

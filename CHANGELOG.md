@@ -2,6 +2,12 @@
 
 ## 2026-12-19
 
+### HV Stamina Range 0.2.10
+
+- 修复 0.2.9 回归：始终注册 DOMContentLoaded 监听，JPX AJAX 合成 DCL 继续触发 main 累加战斗回合
+- 初始 main 仅在 readyState 非 loading 时立即执行，保留 document-idle 下正常初始化
+- 保持 0.2.9 手动重置弹窗、基数不匹配按取消、两位小数显示
+
 ### HV Stamina Range 0.2.9
 
 - 重置弹窗：两个小数输入框（下限/上限），留空使用默认 stamina~stamina+0.99

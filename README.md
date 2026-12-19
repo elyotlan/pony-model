@@ -10,7 +10,7 @@
 | 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.106 | 手机端页面布局重排与触屏导航；JPX auto 省电/降载；恢复纸娃娃缩放 |
 | 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.8 | 在目标区域旁显示图像分类置信度；samples 唯一数据源，支持查看全部/正确/误判 |
 | 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.6 | 回合/换页延迟、事件时间线、TPS 计时拆分、折叠记忆 Late、状态上限 |
-| 精力范围 | `scripts/HV-Stamina-Range.user.js` | 0.2.9 | 估算当前精力范围；重置可手填上下限，留空默认；原作者 szu |
+| 精力范围 | `scripts/HV-Stamina-Range.user.js` | 0.2.10 | 估算当前精力范围；重置可手填上下限；修复 JPX AJAX 回合；原作者 szu |
 | TPS 节流（Buglight 原作 fork） | `scripts/HV-TPS-Trick.user.js` | 4.12.0 | 4.11 + 事件驱动槽位 + lastTiming；253ms/窗口/串行语义不变 |
 
 ## 模型

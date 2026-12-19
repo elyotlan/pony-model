@@ -1,13 +1,16 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.8
-// @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能），只提示不提交。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
+// @version 5.9
+// @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能）。可选最后一秒自动提交预测答案（GM 菜单，默认关，合并用户已勾选项）；状态条显示抓取的倒计时。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
 // @updateURL    https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
 // @grant GM_xmlhttpRequest
 // @grant GM_registerMenuCommand
+// @grant GM_getValue
+// @grant GM_setValue
+// @grant GM_unregisterMenuCommand
 // @connect cdn.jsdelivr.net
 // @connect raw.githubusercontent.com
 // @require https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.0/dist/ort.min.js
@@ -45,8 +48,15 @@
   var ctx = null;
   var busy = false;
   var failSrc = '', failAt = 0;
-  var lastProbs = null, lastPred = '';
+  var lastProbs = null, lastPred = '', lastPredSrc = '';
   var autoSaveAll = true;
+  var AUTO_CFG_KEY = 'hvpony_autosubmit_v1';
+  var autoCfg = { enabled: false, mode: 'remain', remainSec: 1, afterSec: 29 };
+  var autoState = { active: false, src: '', startedAt: 0, totalEst: null, targetRemain: null, deadline: 0, fired: false, note: '' };
+  var autoMenuId = null;
+  var autoSubmitting = false;
+  var autoFallbackTimer = null;
+  var countdownEl = null;
   var sampleCount = 0;
   var sampleBtn = null;
   var autoSaveMenuId = null;
@@ -59,6 +69,29 @@
 
   function sleep(ms) {
     return new Promise(function (r) { setTimeout(r, ms); });
+  }
+
+  function autoInt(v, min, max, def) {
+    var n = parseInt(v, 10);
+    return (isFinite(n) && n >= min && n <= max) ? n : def;
+  }
+
+  function loadAutoCfg() {
+    try {
+      var v = (typeof GM_getValue === 'function') ? GM_getValue(AUTO_CFG_KEY, null) : null;
+      if (v && typeof v === 'object') {
+        autoCfg.enabled = !!v.enabled;
+        autoCfg.mode = v.mode === 'after' ? 'after' : 'remain';
+        autoCfg.remainSec = autoInt(v.remainSec, 1, 99, 1);
+        autoCfg.afterSec = autoInt(v.afterSec, 1, 99, 29);
+      }
+    } catch (e) {}
+  }
+
+  function saveAutoCfg() {
+    try {
+      if (typeof GM_setValue === 'function') GM_setValue(AUTO_CFG_KEY, autoCfg);
+    } catch (e) {}
   }
 
   // ============ IndexedDB 缓存 ============
@@ -411,7 +444,7 @@
   }
 
   // ============ 答案读取 / 差异比较 ============
-  function readAnswer() {
+  function readCheckedBits() {
     var inputs = document.querySelectorAll('input[name="riddleanswer[]"]');
     if (!inputs.length) return '';
     var bits = ['0', '0', '0', '0', '0', '0'];
@@ -419,7 +452,11 @@
       var i = CLASSES.indexOf((inp.value || '').toLowerCase());
       if (i >= 0) bits[i] = inp.checked ? '1' : '0';
     });
-    var out = bits.join('');
+    return bits.join('');
+  }
+
+  function readAnswer() {
+    var out = readCheckedBits();
     return out === '000000' ? '' : out;   // 全空视为还没勾
   }
 
@@ -749,6 +786,7 @@
     GM_registerMenuCommand('清空全部样本', function () { clearSamples(); });
     GM_registerMenuCommand('更新模型', function () { updateModel(); });
     registerAutoSaveMenu();
+    registerAutoMenu();
   }
 
   function ensureTools() {
@@ -806,6 +844,247 @@
     });
   }
 
+  // ============ 最后一秒自动提交 / 倒计时 ============
+  function readRiddleCountdown() {
+    var counter = document.getElementById('riddlecounter');
+    if (!counter) return null;
+    var els = counter.querySelectorAll('div');
+    var digits = [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var bg = '';
+      try { bg = (getComputedStyle(el).backgroundImage || '') + ' ' + (el.style.backgroundImage || ''); } catch (e) {}
+      if (!/12b\.png/i.test(bg)) continue;
+      var pos = el.style.backgroundPosition || '';
+      if (!pos) { try { pos = getComputedStyle(el).backgroundPosition || ''; } catch (e) {} }
+      var m = pos.match(/(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px/);
+      if (!m) continue;
+      var y = parseFloat(m[2]);
+      if (Math.abs(y % 12) > 0.01) continue;
+      var d = Math.round(-y / 12);
+      if (d < 0 || d > 9) continue;
+      digits.push(d);
+    }
+    if (digits.length !== 2) return null;   // 只认两位数字，不校验 0~30（也可能是 60）
+    digits.reverse();                       // float:right，DOM 顺序与视觉相反
+    return digits[0] * 10 + digits[1];
+  }
+
+  function ensureCountdownEl() {
+    var bar = ensureBar();
+    if (countdownEl && countdownEl.isConnected) return countdownEl;
+    countdownEl = document.createElement('div');
+    countdownEl.id = '__hv_pony_countdown';
+    countdownEl.style.cssText = 'padding:1px 5px;border-radius:4px;border:1px solid #9ecbff;background:#eef4ff;color:#204a87;font:11px/1.5 ui-monospace,Consolas,monospace;white-space:nowrap;';
+    countdownEl.title = '从 #riddlecounter 抓取到的倒计时';
+    var first = bar.firstChild;
+    bar.insertBefore(countdownEl, first ? first.nextSibling : null);
+    return countdownEl;
+  }
+
+  function updateCountdownChip(remaining, suffix) {
+    if (!autoCfg.enabled) {
+      if (countdownEl) countdownEl.style.display = 'none';
+      return;
+    }
+    var riddle = document.getElementById('riddlemaster') || document.getElementById('riddleform');
+    if (!riddle) {
+      if (countdownEl) countdownEl.style.display = 'none';
+      return;
+    }
+    var el = ensureCountdownEl();
+    if (el.style.display !== '') el.style.display = '';
+    var txt;
+    if (remaining == null) {
+      txt = '倒计时 未读到' + (suffix || '');
+      el.style.background = '#fff4e0'; el.style.borderColor = '#e0b060'; el.style.color = '#8a5a00';
+      el.title = '未解析到 #riddlecounter 的两位数字；按 ' + autoCfg.afterSec + ' 秒正数计时兜底';
+    } else {
+      txt = '倒计时 ' + remaining + 's' + (suffix || '');
+      el.style.background = '#eef8ee'; el.style.borderColor = '#8ccf8c'; el.style.color = '#1c6b1c';
+      el.title = '已读取 #riddlecounter：' + remaining + ' 秒；' +
+        (autoCfg.mode === 'after' ? autoCfg.afterSec + ' 秒后提交' : '剩余 ' + autoCfg.remainSec + ' 秒提交');
+    }
+    if (el.textContent !== txt) el.textContent = txt;   // 防止 MutationObserver 死循环
+  }
+
+  function autoClearTimer() {
+    if (autoFallbackTimer) { clearTimeout(autoFallbackTimer); autoFallbackTimer = null; }
+  }
+
+  function autoResetState() {
+    autoClearTimer();
+    autoState = { active: false, src: '', startedAt: 0, totalEst: null, targetRemain: null, deadline: 0, fired: false, note: '' };
+  }
+
+  function autoScheduleFallback() {
+    autoClearTimer();
+    if (!autoState.active || autoState.fired || !autoCfg.enabled) return;
+    var delay = Math.max(0, autoState.deadline - Date.now());
+    autoFallbackTimer = setTimeout(function () { autoFallbackTimer = null; autoTick(); }, delay + 20);
+  }
+
+  function autoApplyCountdown(remaining) {
+    if (!autoState.active || autoState.totalEst !== null) return;
+    var elapsedSec = Math.max(0, (Date.now() - autoState.startedAt) / 1000);
+    var total = remaining + elapsedSec;
+    autoState.totalEst = total;
+    if (autoCfg.mode === 'after') {
+      // 出现后 N 秒：倒计时可读时等价于 remaining <= 首次读数 - N，兼容 30/60 秒
+      autoState.targetRemain = total - autoCfg.afterSec;
+      autoState.deadline = autoState.startedAt + autoCfg.afterSec * 1000;
+    } else {
+      autoState.targetRemain = autoCfg.remainSec;
+      autoState.deadline = autoState.startedAt + Math.max(0, total - autoCfg.remainSec) * 1000;
+    }
+    autoScheduleFallback();
+  }
+
+  function autoArm(src, remaining) {
+    autoClearTimer();
+    autoState = { active: true, src: src || '', startedAt: Date.now(), totalEst: null, targetRemain: null, deadline: 0, fired: false, note: '' };
+    autoState.deadline = autoState.startedAt + autoCfg.afterSec * 1000;
+    if (remaining != null) autoApplyCountdown(remaining);
+    autoScheduleFallback();
+  }
+
+  function tryAutoSubmit(reason) {
+    if (!autoCfg.enabled || autoState.fired) return;
+    var riddle = document.getElementById('riddlemaster') || document.getElementById('riddleform');
+    if (!riddle) { autoResetState(); return; }
+    var img = pickImg();
+    var src = img ? (img.getAttribute('src') || '') : '';
+    var remaining = readRiddleCountdown();
+    function skip(msg) {
+      autoState.fired = true;
+      autoState.note = ' · 未提交';
+      autoClearTimer();
+      setStatus(msg, '#a06000');
+      updateCountdownChip(remaining, autoState.note);
+    }
+    if (!lastPred || !lastPredSrc || !src || lastPredSrc !== src) return skip('最后一秒：预测未就绪，未自动提交');
+    var predBits = String(lastPred).replace(/2/g, '0');
+    if (!/^[01]{6}$/.test(predBits)) return skip('最后一秒：预测格式异常，未自动提交');
+    var userBits = readCheckedBits();
+    if (!userBits) return skip('最后一秒：未找到答题选项，未自动提交');
+    var bits = '';
+    for (var i = 0; i < 6; i++) bits += (userBits.charAt(i) === '1' || predBits.charAt(i) === '1') ? '1' : '0';
+    if (bits === '000000') return skip('最后一秒：预测全 0，未自动提交');
+    autoState.fired = true;
+    autoState.note = ' · 已提交';
+    autoClearTimer();
+    autoSubmitting = true;
+    var inputs = document.querySelectorAll('input[name="riddleanswer[]"]');
+    inputs.forEach(function (inp) {
+      var idx = CLASSES.indexOf((inp.value || '').toLowerCase());
+      if (idx < 0) return;
+      var want = bits.charAt(idx) === '1';
+      if (inp.checked !== want) {
+        inp.checked = want;
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    try { if (typeof window.check_submit_button === 'function') window.check_submit_button(); } catch (e) {}
+    var form = document.getElementById('riddleform');
+    var btn = document.getElementById('riddlesubmit');
+    try {
+      if (btn && !btn.disabled) btn.click();
+      else if (form && typeof form.requestSubmit === 'function') form.requestSubmit();
+      else if (form) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      setStatus('最后一秒：已自动提交预测答案' + (reason === 'countdown' ? '（倒计时）' : '（定时兜底）'), '#2c7');
+    } catch (e) {
+      setStatus('最后一秒：自动提交失败：' + (e && e.message ? e.message : e), '#c00');
+    } finally {
+      setTimeout(function () { autoSubmitting = false; }, 0);
+    }
+    updateCountdownChip(remaining, autoState.note);
+  }
+
+  function autoTick() {
+    var riddle = document.getElementById('riddlemaster') || document.getElementById('riddleform');
+    if (!riddle) {
+      if (autoState.active || autoState.fired || autoState.src) autoResetState();
+      updateCountdownChip(null);
+      return;
+    }
+    if (!autoCfg.enabled) { updateCountdownChip(null); return; }
+    var img = pickImg();
+    var src = img ? (img.getAttribute('src') || '') : '';
+    var remaining = readRiddleCountdown();
+    updateCountdownChip(remaining, autoState.note || '');
+    if (!autoState.active && !autoState.fired) {
+      autoArm(src, remaining);
+    }
+    if (autoState.active && src && !autoState.src) autoState.src = src;
+    if ((autoState.active || autoState.fired) && src && autoState.src && src !== autoState.src) {
+      autoArm(src, remaining);
+    }
+    if (!autoState.active || autoState.fired) return;
+    if (remaining != null) {
+      autoApplyCountdown(remaining);
+      if (autoState.targetRemain !== null && remaining <= autoState.targetRemain) {
+        tryAutoSubmit('countdown');
+        return;
+      }
+    }
+    if (Date.now() >= autoState.deadline) {
+      tryAutoSubmit('fallback');
+    }
+  }
+
+  function promptAutoTiming() {
+    var riddle = document.getElementById('riddlemaster') || document.getElementById('riddleform');
+    var remaining = readRiddleCountdown();
+    var isRemain = remaining !== null;
+    var def = isRemain ? autoCfg.remainSec : autoCfg.afterSec;
+    var msg = isRemain
+      ? '当前倒计时 ' + remaining + 's。\n倒数几秒时自动提交预测答案？（1-99，默认 ' + def + '）'
+      : '当前未读到倒计时。\n几秒后自动提交预测答案？（1-99，默认 ' + def + '）';
+    var raw;
+    try { raw = window.prompt(msg, String(def)); } catch (e) { raw = null; }
+    if (raw === null) return false;
+    raw = String(raw).trim();
+    if (raw === '') raw = String(def);
+    if (!/^\d+$/.test(raw)) { alert('请输入 1-99 的整数'); return false; }
+    var n = parseInt(raw, 10);
+    if (!(n >= 1 && n <= 99)) { alert('请输入 1-99 的整数'); return false; }
+    if (isRemain && remaining !== null && n > remaining) {
+      alert('当前只剩 ' + remaining + ' 秒，请输入不超过当前倒计时的数值');
+      return false;
+    }
+    autoCfg.enabled = true;
+    if (isRemain) { autoCfg.mode = 'remain'; autoCfg.remainSec = n; }
+    else { autoCfg.mode = 'after'; autoCfg.afterSec = n; }
+    saveAutoCfg();
+    autoResetState();
+    registerAutoMenu();
+    autoTick();
+    setStatus('自动提交已开启：' + (isRemain ? '剩余 ' + n + ' 秒时' : n + ' 秒后'), '#2c7');
+    return true;
+  }
+
+  function toggleAutoSubmit() {
+    if (autoCfg.enabled) {
+      autoCfg.enabled = false;
+      saveAutoCfg();
+      autoResetState();
+      updateCountdownChip(null);
+      registerAutoMenu();
+      setStatus('自动提交已关闭', '#666');
+    } else {
+      promptAutoTiming();
+    }
+  }
+
+  function registerAutoMenu() {
+    if (typeof GM_registerMenuCommand !== 'function') return;
+    if (autoMenuId !== null && typeof GM_unregisterMenuCommand === 'function') {
+      try { GM_unregisterMenuCommand(autoMenuId); } catch (e) {}
+    }
+    autoMenuId = GM_registerMenuCommand('最后一秒自动提交预测：' + (autoCfg.enabled ? '开' : '关'), function () { toggleAutoSubmit(); });
+  }
+
   // ============ 主流程 ============
   async function run() {
     if (busy) return;
@@ -851,6 +1130,7 @@
         var th = TH[c];
         return probs[i] >= th ? '1' : (probs[i] >= th * 0.6 ? '2' : '0');
       }).join('');
+      lastPredSrc = src;
       clearMarks();
       mark(probs);
       var ms = Math.round(performance.now() - t0);
@@ -877,15 +1157,24 @@
     var sa = localStorage.getItem('hvpony.autosaveall');
     if (sa === '0') autoSaveAll = false;
   } catch (e) {}
+  loadAutoCfg();
 
   document.addEventListener('submit', function (e) {
     if (!e.target || e.target.id !== 'riddleform') return;
+    if (!autoSubmitting) {
+      // 用户手动提交：取消这一只的自动提交；记录当前图，换图后仍能重新启用
+      autoState.fired = true;
+      autoState.note = ' · 已手动提交';
+      var mi = pickImg();
+      if (mi) autoState.src = mi.getAttribute('src') || autoState.src;
+      autoClearTimer();
+    }
     var ans = readAnswer();
     if (!ans) return;
     if (!lastPred) return;
     var d = bitDiff(lastPred, ans);
     saveSampleRecord(ans, d).then(function (ok) {
-      if (ok) setStatus('已自动存样本（' + (d.hard ? 'hard' : (d.soft ? 'soft' : 'ok')) + '）', '#2c7');
+      if (ok && !autoSubmitting) setStatus('已自动存样本（' + (d.hard ? 'hard' : (d.soft ? 'soft' : 'ok')) + '）', '#2c7');
     });
   }, true);
 
@@ -897,5 +1186,8 @@
 
   new MutationObserver(function () { check(); }).observe(document.documentElement, { childList: true, subtree: true });
   setInterval(check, 1000);
+  setInterval(autoTick, 200);
+  document.addEventListener('visibilitychange', function () { autoTick(); });
   check();
+  autoTick();
 })();

@@ -10,6 +10,7 @@
 | 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.106 | 手机端页面布局重排与触屏导航；JPX auto 省电/降载；恢复纸娃娃缩放 |
 | 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.8 | 在目标区域旁显示图像分类置信度；samples 唯一数据源，支持查看全部/正确/误判 |
 | 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.6 | 回合/换页延迟、事件时间线、TPS 计时拆分、折叠记忆 Late、状态上限 |
+| 精力范围 | `scripts/HV-Stamina-Range.user.js` | 0.2.9 | 估算当前精力范围；重置可手填上下限，留空默认；原作者 szu |
 | TPS 节流（Buglight 原作 fork） | `scripts/HV-TPS-Trick.user.js` | 4.12.0 | 4.11 + 事件驱动槽位 + lastTiming；253ms/窗口/串行语义不变 |
 
 ## 模型
@@ -29,6 +30,7 @@
 - [竖屏 UI](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-portrait.user.js)
 - [图像分类助手](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js)
 - [延迟探针](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-latency-lite.user.js)
+- [精力范围](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/HV-Stamina-Range.user.js)
 
 脚本会通过各自的 `@updateURL` 自动检查更新。
 
@@ -43,7 +45,8 @@ pony-model/
 │   ├── hv-portrait.user.js
 │   ├── hv-pony-assist.user.js
 │   ├── hv-latency-lite.user.js
-│   └── HV-TPS-Trick.user.js
+│   ├── HV-TPS-Trick.user.js
+│   └── HV-Stamina-Range.user.js
 └── models/
     ├── model_v6_fp32.onnx
     └── model_v5_fp32.onnx
@@ -56,6 +59,8 @@ pony-model/
 - 图像分类助手 5.7 默认自动保存每道验证码图片和你的选项到本地 `samples`；可在菜单或状态条按钮关闭。
 - 模型文件约 16 MB，会优先从 jsDelivr 加载，失败后回退到 GitHub raw。
 - TPS Trick 4.12 为基于 Buglight 4.11 的本地 fork（仅增加计时与槽位事件驱动，节流语义不变）；原作 Buglight。
+
+- HV Stamina Range 基于 szu 原作 0.2.8 本地修改（0.2.9）：重置弹窗可手填上下限；原作来源为 Tampermonkey 备份。
 
 ## 更新日志
 

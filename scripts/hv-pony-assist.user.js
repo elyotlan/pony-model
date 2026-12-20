@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.9
+// @version 5.10
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能）。可选最后一秒自动提交预测答案（GM 菜单，默认关，合并用户已勾选项）；状态条显示抓取的倒计时。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -849,24 +849,27 @@
     var counter = document.getElementById('riddlecounter');
     if (!counter) return null;
     var els = counter.querySelectorAll('div');
+    var glyphs = 0;
     var digits = [];
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
       var bg = '';
       try { bg = (getComputedStyle(el).backgroundImage || '') + ' ' + (el.style.backgroundImage || ''); } catch (e) {}
       if (!/12b\.png/i.test(bg)) continue;
+      glyphs++;
       var pos = el.style.backgroundPosition || '';
       if (!pos) { try { pos = getComputedStyle(el).backgroundPosition || ''; } catch (e) {} }
       var m = pos.match(/(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px/);
       if (!m) continue;
       var y = parseFloat(m[2]);
       if (Math.abs(y % 12) > 0.01) continue;
-      var d = Math.round(-y / 12);
+      var d = Math.round(-y / 12) || 0;   // 归一化 0 的 -0
       if (d < 0 || d > 9) continue;
       digits.push(d);
     }
-    if (digits.length !== 2) return null;   // 只认两位数字，不校验 0~30（也可能是 60）
-    digits.reverse();                       // float:right，DOM 顺序与视觉相反
+    if (glyphs === 1 && digits.length === 1) return digits[0];   // 个位数时游戏只渲染一个数字格（0~9）
+    if (glyphs !== 2 || digits.length !== 2) return null;        // 两位不校验 0~30（也可能是 60）
+    digits.reverse();                                             // float:right，DOM 顺序与视觉相反
     return digits[0] * 10 + digits[1];
   }
 
@@ -898,7 +901,7 @@
     if (remaining == null) {
       txt = '倒计时 未读到' + (suffix || '');
       el.style.background = '#fff4e0'; el.style.borderColor = '#e0b060'; el.style.color = '#8a5a00';
-      el.title = '未解析到 #riddlecounter 的两位数字；按 ' + autoCfg.afterSec + ' 秒正数计时兜底';
+      el.title = '未解析到 #riddlecounter 的倒计时数字；按 ' + autoCfg.afterSec + ' 秒正数计时兜底';
     } else {
       txt = '倒计时 ' + remaining + 's' + (suffix || '');
       el.style.background = '#eef8ee'; el.style.borderColor = '#8ccf8c'; el.style.color = '#1c6b1c';

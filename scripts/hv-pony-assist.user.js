@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.11
+// @version 5.12
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能）。可选倒计时 N 秒自动提交预测答案（GM 菜单，默认关，合并用户已勾选项）；状态条显示页面倒计时。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -55,6 +55,7 @@
   var autoCfg = { enabled: false, remainSec: 1 };
   var autoState = { active: false, src: '', targetRemain: null, deadline: 0, fired: false, note: '' };
   var autoMenuId = null;
+  var autoSecMenuId = null;
   var autoSubmitting = false;
   var autoFallbackTimer = null;
   var countdownEl = null;
@@ -1055,57 +1056,45 @@
     }
   }
 
-  function promptAutoTiming() {
-    var remaining = readRiddleTimer().remaining;
-    if (remaining === null || remaining < 1) {
-      alert(remaining === null ? '当前读不到倒计时，请等倒计时可用后再开启自动提交' : '当前倒计时已结束，无法设置自动提交');
-      return false;
-    }
-    var def = Math.min(autoCfg.remainSec, remaining);
-    var msg = '当前倒计时 ' + remaining + 's。\n倒数几秒时自动提交预测答案？（1-' + remaining + '，默认 ' + def + '）';
+  function promptAutoSeconds() {
+    var def = autoCfg.remainSec;
     var raw;
-    try { raw = window.prompt(msg, String(def)); } catch (e) { raw = null; }
+    try { raw = window.prompt('倒计时剩余几秒时自动提交预测答案？（1-99，当前 ' + def + ' 秒）', String(def)); } catch (e) { raw = null; }
     if (raw === null) return false;
     raw = String(raw).trim();
     if (raw === '') raw = String(def);
-    if (!/^\d+$/.test(raw)) { alert('请输入 1-' + remaining + ' 的整数'); return false; }
+    if (!/^\d+$/.test(raw)) { alert('请输入 1-99 的整数'); return false; }
     var n = parseInt(raw, 10);
-    if (!(n >= 1 && n <= remaining)) { alert('请输入 1-' + remaining + ' 的整数（不能超过当前倒计时）'); return false; }
-    // prompt 会暂停页面计时；确认时重新读取，避免输入期间已经过了设定的剩余秒数。
-    var current = readRiddleTimer().remaining;
-    if (current === null || current < n) {
-      alert(current === null ? '倒计时已不可读，自动提交未开启' : '输入期间倒计时已降到 ' + current + ' 秒，来不及等到剩余 ' + n + ' 秒，自动提交未开启');
-      return false;
-    }
-    autoCfg.enabled = true;
+    if (!(n >= 1 && n <= 99)) { alert('请输入 1-99 的整数'); return false; }
     autoCfg.remainSec = n;
     saveAutoCfg();
-    autoResetState();
     registerAutoMenu();
+    autoResetState();
     autoTick();
-    setStatus('自动提交已开启：倒计时剩余 ' + n + ' 秒时', '#2c7');
     return true;
   }
 
   function toggleAutoSubmit() {
-    if (autoCfg.enabled) {
-      autoCfg.enabled = false;
-      saveAutoCfg();
-      autoResetState();
-      registerAutoMenu();
-      setStatus('自动提交已关闭', '#666');
-      autoTick();
-    } else {
-      promptAutoTiming();
+    autoCfg.enabled = !autoCfg.enabled;
+    saveAutoCfg();
+    autoResetState();
+    registerAutoMenu();
+    var riddle = document.getElementById('riddlemaster') || document.getElementById('riddleform');
+    if (riddle) {
+      setStatus(autoCfg.enabled ? '自动提交已开启：倒计时剩余 ' + autoCfg.remainSec + ' 秒时' : '自动提交已关闭',
+        autoCfg.enabled ? '#2c7' : '#666');
     }
+    autoTick();
   }
 
   function registerAutoMenu() {
     if (typeof GM_registerMenuCommand !== 'function') return;
-    if (autoMenuId !== null && typeof GM_unregisterMenuCommand === 'function') {
-      try { GM_unregisterMenuCommand(autoMenuId); } catch (e) {}
+    if (typeof GM_unregisterMenuCommand === 'function') {
+      if (autoMenuId !== null) { try { GM_unregisterMenuCommand(autoMenuId); } catch (e) {} }
+      if (autoSecMenuId !== null) { try { GM_unregisterMenuCommand(autoSecMenuId); } catch (e) {} }
     }
-    autoMenuId = GM_registerMenuCommand('倒计时自动提交：' + (autoCfg.enabled ? '开（剩余 ' + autoCfg.remainSec + ' 秒）' : '关'), function () { toggleAutoSubmit(); });
+    autoMenuId = GM_registerMenuCommand('自动提交预测：' + (autoCfg.enabled ? '开' : '关'), function () { toggleAutoSubmit(); });
+    autoSecMenuId = GM_registerMenuCommand('自动提交倒计时秒数：' + autoCfg.remainSec + ' 秒（点击修改）', function () { promptAutoSeconds(); });
   }
 
   // ============ 主流程 ============

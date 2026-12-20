@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.12
+// @version 5.13
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能）。可选倒计时 N 秒自动提交预测答案（GM 菜单，默认关，合并用户已勾选项）；状态条显示页面倒计时。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -1159,9 +1159,15 @@
   function check() {
     var riddle = document.getElementById('riddlemaster');
     if (!riddle) {
-      if (lastSrc) { clearMarks(); lastSrc = ''; if (barEl) { barEl.remove(); barEl = null; } else if (statusEl) statusEl.remove(); }
+      if (lastSrc) { clearMarks(); lastSrc = ''; }
+      if (barEl) { barEl.remove(); barEl = null; }
+      if (statusEl) statusEl.remove();
+      updateCountdownChip(null);
+      autoTick();
       return;
     }
+    // 不能只靠 setInterval(autoTick, 200)：其他脚本清定时器后仍要由 DOM 变化带动刷新。
+    autoTick();
     run();
   }
 

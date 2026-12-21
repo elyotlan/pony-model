@@ -7,7 +7,7 @@
 | 名称 | 文件 | 版本 | 说明 |
 |---|---|---|---|
 | 提醒助手 | `scripts/Riddle-Notification.user.js` | 4.44 | 页面提醒、屏幕常亮、音频保活、结算亮屏、AJAX 换页快速恢复自动 |
-| 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.107 | 手机端页面布局重排与触屏导航；JPX auto 省电/降载；恢复纸娃娃缩放；彩虹小马选项参考图紧凑显示 |
+| 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.108 | 手机端页面布局重排与触屏导航；JPX auto 省电/降载；恢复纸娃娃缩放；彩虹小马选项参考图紧凑显示 |
 | 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.13 | 置信度标注；GM 可选倒计时剩余 N 秒自动提交（开关与秒数分开设置，可提前开启，默认关，合并用户已勾选）；有小马时状态条显示倒计时，无小马隐藏；samples 唯一数据源 |
 | 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.6 | 回合/换页延迟、事件时间线、TPS 计时拆分、折叠记忆 Late、状态上限 |
 | 精力范围 | `scripts/HV-Stamina-Range.user.js` | 0.2.10 | 估算当前精力范围；重置可手填上下限；修复 JPX AJAX 回合；原作者 szu |

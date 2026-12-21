@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.107
+// @version      0.9.108
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1792,6 +1792,7 @@ html.hvm #hvm-top #hvm-re-mirror {
     }
   }
   function buildShell() {
+    if (document.getElementById('hvm-top')) return;
     topBar = document.createElement('div');
     topBar.id = 'hvm-top';
     topBar.innerHTML = '<div class="hvm-in">' +
@@ -3485,12 +3486,15 @@ html.hvm #hvm-top #hvm-re-mirror {
       });
     }, false);
   }
+  var hvmInitialized = false;
   function onReady() {
+    if (hvmInitialized) return;
     if (!hvmBaseReady) { setTimeout(onReady, 150); return; }
     if (!document.body) return;
     detect();
     readStatus();
     buildShell();
+    hvmInitialized = true;
     updateMailBadge();
     hideOriginals();
     ensureHvutBottom();

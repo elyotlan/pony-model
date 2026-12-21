@@ -2,6 +2,11 @@
 
 ## 2026-12-21
 
+### Portrait UI 0.9.108
+
+- 修复 JPX 每轮 AJAX 合成 `DOMContentLoaded` 时重复执行初始化：`onReady()` 增加一次性初始化标记，`buildShell()` 增加 `#hvm-top` 已存在保护
+- 避免 54 份重复顶栏叠在一起，只保留第一份带体力和 HVUT 遭遇战内容的顶栏；战斗换轮和网络卡顿后不再被空顶栏盖住
+
 ### Portrait UI 0.9.107
 
 - 兼容彩虹小马 (My Little Pony) 插件的选项参考图：竖屏 UI 下把 `#riddler1 label[data-mlp]` 里附加的固定 PNG 从块级大图收紧为行内缩略图（最大 48px），六项不再被撑成高块

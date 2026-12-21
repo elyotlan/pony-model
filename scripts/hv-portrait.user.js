@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.106
+// @version      0.9.107
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1409,6 +1409,22 @@ html.hvm #riddlemid {
   box-sizing: border-box !important;
 }
 html.hvm #riddlemid #riddleform { width: 100% !important; }
+/* Rainbow Pony marks option labels with data-mlp and appends reference PNGs there.
+   Keep those pictures, but render them as compact inline thumbs instead of tall blocks.
+   This only touches the plugin's own label images; the main riddle image remains untouched. */
+html.hvm #riddler1 label[data-mlp] > div {
+  display: inline !important;
+  margin-left: 3px !important;
+  vertical-align: middle !important;
+}
+html.hvm #riddler1 label[data-mlp] > div img {
+  width: 48px !important;
+  height: 48px !important;
+  max-width: 48px !important;
+  max-height: 48px !important;
+  object-fit: contain !important;
+  vertical-align: middle !important;
+}
 
 /* battle completion: absolute below battle log, sibling of battle_main so JPX AJAX does not delete it */
 html.hvm #mainpane { position: relative !important; }

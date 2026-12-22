@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.13
+// @version 5.14
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能）。可选倒计时 N 秒自动提交预测答案（GM 菜单，默认关，合并用户已勾选项）；状态条显示页面倒计时。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -23,10 +23,10 @@
   'use strict';
 
   // ============ 配置 ============
-  var MODEL_TAG = 'v6';
+  var MODEL_TAG = 'v9';
   var MODEL_URLS = [
-    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/models/model_v6_fp32.onnx',
-    'https://raw.githubusercontent.com/elyotlan/pony-model/main/models/model_v6_fp32.onnx'
+    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/models/model_v9_fp32.onnx',
+    'https://raw.githubusercontent.com/elyotlan/pony-model/main/models/model_v9_fp32.onnx'
   ];
   var CLASSES = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'];
   var NAMES = { ts: 'Twilight', ra: 'Rarity', fs: 'Fluttershy', rd: 'Rainbow', pp: 'Pinkie', aj: 'Applejack' };

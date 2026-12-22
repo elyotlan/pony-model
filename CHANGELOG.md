@@ -2,6 +2,11 @@
 
 ## 2026-12-22
 
+### Riddle Notification 4.45
+
+- JPX AJAX 换轮后重新接管自动战斗的延迟由固定 20ms 改为 100–1000ms 均匀随机（`CFG.autoRearmMinMs` / `CFG.autoRearmMaxMs`）
+- 真正整页加载仍固定等待 500ms；手动切换按钮不增加延迟
+
 ### Vision Assist 5.14
 
 - 图像分类模型切换到 v9：`labels_v8` 全量 1351 条，随机水平/竖直翻转增强（四方向各 25%，水平+竖直=180°），全量重训 48 epoch

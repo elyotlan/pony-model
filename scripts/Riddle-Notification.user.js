@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV小马提醒
 // @namespace hv-riddle-notify
-// @version 4.44-plus
+// @version 4.45-plus
 // @description 小马提醒、防息屏、黑屏省电、胜利结算自动亮屏 + RE 倒计时内置计时和音频保活；倒计时用系统通知常驻显示剩余分钟；控制框在战斗页或 #attr_table 加点页显示
 // @match *://*.hentaiverse.org/*
 // @grant none
@@ -13,9 +13,10 @@
 
 (function () {
     'use strict';
-    console.log('[HV小马提醒] 4.44-plus loaded');
+    console.log('[HV小马提醒] 4.45-plus loaded');
 
     const CFG = {
+        autoRearmMinMs: 100, autoRearmMaxMs: 1000, // AJAX 换轮后重新接管自动的随机延迟范围
         pollInterval: 2000, flashTitle: true, flashInterval: 800,
         systemNotify: true,
         countdownNotify: false, // 倒计时常驻通知（默认关，想要常驻那条再开）
@@ -769,12 +770,14 @@
     document.addEventListener('DOMContentLoaded', (e) => {
         if (!(audioUnlocked && desiredState === 'auto')) return;
         // JPX 的 AJAX 换页（ajaxRound）会在 updateBattleMain 后派发合成 DOMContentLoaded；
-        // 此时 JPX 的 reDoBattle 已同步执行完，不需要再等 500ms。
+        // 此时 JPX 的 reDoBattle 已同步执行完，随机等 100~1000ms 再接管自动。
         // 真正整页加载仍保留 500ms，给 JPX 初始化留余量。
         const synthetic = e && e.isTrusted === false;
+        const rearmDelay = CFG.autoRearmMinMs + Math.floor(
+            Math.random() * (CFG.autoRearmMaxMs - CFG.autoRearmMinMs + 1));
         setTimeout(() => {
             if (desiredState === 'auto' && !isJpxAuto()) simulateJpxToggle();
-        }, synthetic ? 20 : 500);
+        }, synthetic ? rearmDelay : 500);
     });
 
     // ============ 退出自动：仅最终结算(finishbattle) ============

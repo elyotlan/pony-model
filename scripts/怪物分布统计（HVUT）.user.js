@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         怪物分布统计（HVUT）
 // @namespace    HVUT
-// @version      1.6.0-compat
+// @version      1.6.1-compat
 // @description  [兼容版·按轮累计] 按怪物类型 / 攻击类型 / 属性 / PL / 训练师统计 HentaiVerse 怪物累计分布，并记录怪物对玩家的伤害分布；可按世界 / 战斗类型 / 难度筛选、可排除原生怪，柱状图与饼图可切换。数据源为 HentaiVerse Monster Database 脚本的本地库（IndexedDB）。
 // @homepageURL  https://forums.e-game.org/index.php?showtopic=211883
 // @match        *://*.hentaiverse.org/*
@@ -1083,7 +1083,7 @@
         count: d.sum || 0
       };
     }).filter((r) => r.sum > 0 || r.hits > 0)
-      .sort((a, b) => b.sum - a.sum || String(a.label).localeCompare(String(b.label)));
+      .sort((a, b) => b.avg - a.avg || b.sum - a.sum || String(a.label).localeCompare(String(b.label)));
   }
   function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
   function fmtAvg(n) {

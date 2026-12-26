@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV睡眠遭遇战
 // @namespace    hv-sleep-encounter
-// @version      0.1.1
+// @version      0.1.2
 // @description  睡前开启：每轮完成后随机等 35~45 分钟，点击 HVUT 遭遇战入口，进入后启动 JPX 自动战斗；点击后「未获得链接」则固定 35 分钟后重试，连续两次则停止（不做本地次数计数）。
 // @match        *://*.hentaiverse.org/*
 // @grant        GM_getValue
@@ -21,6 +21,8 @@
     delayMaxMinutes: 45,
     noLinkRetryMs: 35 * 60 * 1000,
     enterTimeoutMs: 45 * 1000,
+    enterCountdownWaitMs: 1500,
+    enterMaxReclicks: 1,
     readyWaitTimeoutMs: 30 * 60 * 1000,
     jpxReadyTimeoutMs: 40 * 1000,
     jpxStartRetryMs: 3000,
@@ -56,7 +58,11 @@
       startAttempts: 0,
       lastStartAt: 0,
       lastState: null,
-      seenActive: false
+      seenActive: false,
+      entryEl: null,
+      entryCountdownSeenAt: 0,
+      entryReclicks: 0,
+      entryReclickAt: 0
     };
   }
 
@@ -372,6 +378,7 @@
       return;
     }
     rt = freshRuntime();
+    rt.entryEl = re;
     try {
       re.click();
     } catch (e) {
@@ -527,8 +534,35 @@
       applyNoLink(s, normText(popup.innerText || popup.textContent || ''), popup);
       return;
     }
+
+    let re = rt.entryEl;
+    if (re && (!re.isConnected || !normText(re.textContent))) { re = null; }
+    if (!re) { re = getReControl(); }
+    if (reControlState(re) === 'countdown') {
+      if (!rt.entryCountdownSeenAt) { rt.entryCountdownSeenAt = now; return; }
+      if (rt.entryReclicks < CFG.enterMaxReclicks
+        && now - rt.entryCountdownSeenAt >= CFG.enterCountdownWaitMs) {
+        rt.entryReclicks += 1;
+        rt.entryReclickAt = now;
+        s.lastResult = {
+          at: now,
+          type: 'reclick',
+          message: 'HVUT 已拿到链接并显示倒计时，但没有跳转；已自动再点一次入口，直接使用它保存的链接'
+        };
+        writeState(s);
+        try {
+          re.click();
+        } catch (e) {
+          blockState(s, 'click', '自动重试点击 HVUT 遭遇战入口失败：' + (e && e.message ? e.message : e));
+        }
+        return;
+      }
+      if (rt.entryReclickAt && now - rt.entryReclickAt < CFG.enterCountdownWaitMs) { return; }
+    }
+
     if (now - s.attemptAt > CFG.enterTimeoutMs) {
-      blockState(s, 'enter-timeout', '点击遭遇战入口后 45 秒仍未进入战斗页，已停止。');
+      const extra = rt.entryReclicks ? '（已自动重试点击一次入口）' : '';
+      blockState(s, 'enter-timeout', '点击遭遇战入口后 45 秒仍未进入战斗页' + extra + '，已停止。');
     }
   }
 

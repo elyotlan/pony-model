@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV睡眠遭遇战
 // @namespace    hv-sleep-encounter
-// @version      0.1.2
+// @version      0.1.3
 // @description  睡前开启：每轮完成后随机等 35~45 分钟，点击 HVUT 遭遇战入口，进入后启动 JPX 自动战斗；点击后「未获得链接」则固定 35 分钟后重试，连续两次则停止（不做本地次数计数）。
 // @match        *://*.hentaiverse.org/*
 // @grant        GM_getValue
@@ -268,12 +268,28 @@
     return null;
   }
 
+  function isRedColor(raw) {
+    const c = String(raw || '').toLowerCase().replace(/\s+/g, '');
+    if (c === '#e00' || c === '#ee0000' || c === 'red') { return true; }
+    const m = /^rgba?\((\d+),(\d+),(\d+)/.exec(c);
+    if (!m) { return false; }
+    const r = Number(m[1]), g = Number(m[2]), b = Number(m[3]);
+    return r >= 150 && g <= 110 && b <= 110 && r >= g + 60 && r >= b + 60;
+  }
+
   function reControlState(el) {
     if (!el) { return 'missing'; }
     const t = normText(el.textContent || el.innerText || '');
     if (/^(?:Loading|加载中|Checking)\b/i.test(t)) { return 'busy'; }
     if (/就绪|Ready|Expired|已过期|過期/i.test(t)) { return 'ready'; }
-    if (/\d{1,2}:\d{2}/.test(t)) { return 'countdown'; }
+    if (/\d{1,2}:\d{2}/.test(t)) {
+      // HVUT 在 clear=false 时把倒计时按钮设成红字：链接已生成/已保存但尚未进入。
+      // 此时点一下和人工点红色倒计时一样，会走 engage() 直接使用已保存的链接。
+      let inlineColor = '', computedColor = '';
+      try { inlineColor = el.style && el.style.color ? el.style.color : ''; } catch (e) {}
+      try { computedColor = getComputedStyle(el).color || ''; } catch (e) {}
+      return (isRedColor(inlineColor) || isRedColor(computedColor)) ? 'stored' : 'countdown';
+    }
     return 'unknown';
   }
 
@@ -511,7 +527,9 @@
     const re = getReControl();
     if (!re) { return; }
     const st = reControlState(re);
-    if (st !== 'ready') { return; }
+    // ready：正常请求 HVUT 获取新链接；stored：HVUT 已有保存的链接（红字倒计时/Expired），
+    // 直接点它让 HVUT 自己 engage。此前只等 ready，会卡在旧的红色 [1] 倒计时上。
+    if (st !== 'ready' && st !== 'stored') { return; }
     beginEntry(s, re);
   }
 
@@ -538,7 +556,8 @@
     let re = rt.entryEl;
     if (re && (!re.isConnected || !normText(re.textContent))) { re = null; }
     if (!re) { re = getReControl(); }
-    if (reControlState(re) === 'countdown') {
+    const entryState = reControlState(re);
+    if (entryState === 'countdown' || entryState === 'stored') {
       if (!rt.entryCountdownSeenAt) { rt.entryCountdownSeenAt = now; return; }
       if (rt.entryReclicks < CFG.enterMaxReclicks
         && now - rt.entryCountdownSeenAt >= CFG.enterCountdownWaitMs) {

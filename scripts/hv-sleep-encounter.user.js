@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV睡眠遭遇战
 // @namespace    hv-sleep-encounter
-// @version      0.1.4
+// @version      0.1.5
 // @description  睡前开启：每轮完成后随机等 35~45 分钟，点击 HVUT 遭遇战入口，进入后启动 JPX 自动战斗；点击后「未获得链接」则固定 35 分钟后重试，连续两次则停止（不做本地次数计数）。
 // @match        *://*.hentaiverse.org/*
 // @grant        GM_getValue
@@ -282,12 +282,11 @@
     const issues = [];
     if (!HAS_GM) { issues.push('GM 存储不可用（需要 Tampermonkey 的 GM_getValue / GM_setValue）'); }
     if (!storageOk) { issues.push('GM 存储写入/读取失败'); }
-    if (isBattleLike()) { issues.push('当前在战斗或谜题页，请先回到主页再开启今晚循环'); }
     if (getRiddleAutoState()) {
       issues.push('小马提醒的自动战斗处于开启状态（🟢），请先点它切回关闭（🔴/🔊）后再开睡眠循环');
     }
-    // JPX 的战斗配置在非战斗页可能尚未生成，不能在这里读取；进入战斗后再校验。
-    if (!getReControl()) {
+    // 已经在战斗/谜题/结算页时不需要 HVUT 的遭遇战按钮；从当前这一轮继续接管即可。
+    if (!isBattleLike() && !getReControl()) {
       issues.push('未找到 HVUT 的遭遇战按钮；需要启用 HVUT 的随机遭遇战提醒，并在能看到顶部栏的页面开启');
     }
     return issues;
@@ -843,29 +842,67 @@
     if (s.enabled) { return; }
     const issues = preflightIssues();
     if (issues.length) {
-      s.lastResult = { at: Date.now(), type: 'preflight', message: '未开启：' + issues.join('；') };
+      const message = '未开启：' + issues.join('；');
+      s.lastResult = { at: Date.now(), type: 'preflight', message: message };
+      // 若旧一轮处于 blocked，状态行只读 blockedReason；这里同步改写，避免点按钮后仍显示旧原因。
+      s.blockedReason = message;
+      s.blockedAt = Date.now();
       writeState(s);
       renderUi(readState());
       return;
     }
     const t = Date.now();
+    const inRiddle = isRiddleNow();
+    const inFinish = !inRiddle && isFinishShown();
+    const inBattle = !inRiddle && !inFinish && isBattleLike();
     s.enabled = true;
-    s.phase = 'wait';
-    s.nextDueAt = t;
-    s.dueKind = 'normal';
     s.noLinkStreak = 0;
     s.blockedReason = '';
     s.blockedAt = 0;
     s.attemptAt = 0;
-    s.enteredAt = 0;
-    s.battleSeenAt = 0;
-    s.finishSeenAt = 0;
-    s.riddleSince = 0;
     s.lastProgressAt = t;
     s.progressSig = '';
     s.owner = '';
     s.leaseUntil = 0;
-    s.lastResult = { at: t, type: 'start', message: '今晚循环已开启：立即开始第一轮' };
+    if (inRiddle) {
+      // 允许在被旧版误停后，直接从当前谜题页重新开启并继续等待。
+      s.phase = 'riddle';
+      s.riddleSince = t;
+      s.finishSeenAt = 0;
+      s.enteredAt = t;
+      s.battleSeenAt = t;
+      s.nextDueAt = 0;
+      s.dueKind = 'normal';
+      s.lastResult = { at: t, type: 'start', message: '已从当前谜题页继续今晚循环：等待小马助手' };
+    } else if (inFinish) {
+      s.phase = 'finishing';
+      s.finishSeenAt = t;
+      s.riddleSince = 0;
+      s.enteredAt = t;
+      s.battleSeenAt = t;
+      s.nextDueAt = 0;
+      s.dueKind = 'normal';
+      s.lastResult = { at: t, type: 'start', message: '已从当前最终结算页继续今晚循环：等待离开战斗' };
+    } else if (inBattle) {
+      // 页面已经在这一场遭遇战里：不再点遭遇战入口，直接接管并启动 JPX。
+      s.phase = 'battle';
+      s.enteredAt = t;
+      s.battleSeenAt = t;
+      s.finishSeenAt = 0;
+      s.riddleSince = 0;
+      s.nextDueAt = 0;
+      s.dueKind = 'normal';
+      s.lastResult = { at: t, type: 'start', message: '已从当前战斗页继续今晚循环：正在接管并启动 JPX' };
+    } else {
+      s.phase = 'wait';
+      s.nextDueAt = t;
+      s.dueKind = 'normal';
+      s.enteredAt = 0;
+      s.battleSeenAt = 0;
+      s.finishSeenAt = 0;
+      s.riddleSince = 0;
+      s.lastResult = { at: t, type: 'start', message: '今晚循环已开启：立即开始第一轮' };
+    }
     writeState(s);
     capture = null;
     rt = freshRuntime();

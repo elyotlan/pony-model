@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV睡眠遭遇战
 // @namespace    hv-sleep-encounter
-// @version      0.1.5
+// @version      0.1.6
 // @description  睡前开启：每轮完成后随机等 35~45 分钟，点击 HVUT 遭遇战入口，进入后启动 JPX 自动战斗；点击后「未获得链接」则固定 35 分钟后重试，连续两次则停止（不做本地次数计数）。
 // @match        *://*.hentaiverse.org/*
 // @grant        GM_getValue
@@ -23,7 +23,7 @@
     enterTimeoutMs: 45 * 1000,
     enterCountdownWaitMs: 1500,
     enterMaxReclicks: 1,
-    readyWaitTimeoutMs: 30 * 60 * 1000,
+    readyWaitTimeoutMs: 45 * 60 * 1000,
     jpxReadyTimeoutMs: 40 * 1000,
     jpxStartRetryMs: 3000,
     jpxMaxAttempts: 2,
@@ -486,7 +486,7 @@
     }
     if (now < s.nextDueAt) { return; }
     if (now - s.nextDueAt > CFG.readyWaitTimeoutMs) {
-      blockState(s, 'timeout', '到点后 30 分钟仍未出现可点击的 HVUT 遭遇战就绪状态，已停止。');
+      blockState(s, 'timeout', '到点后 45 分钟仍未出现可点击的 HVUT 遭遇战就绪状态，已停止。');
       return;
     }
     if (isBattleLike()) { return; }

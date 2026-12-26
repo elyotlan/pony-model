@@ -7,6 +7,7 @@
 | 名称 | 文件 | 版本 | 说明 |
 |---|---|---|---|
 | 提醒助手 | `scripts/Riddle-Notification.user.js` | 4.45 | 页面提醒、屏幕常亮、音频保活、结算亮屏、AJAX 换页随机延迟恢复自动 |
+| 睡眠遭遇战 | `scripts/hv-sleep-encounter.user.js` | 0.1.0 | 每轮完成后随机等 35~45 分钟自动点 HVUT 遭遇战并启动 JPX；未获得链接固定 35 分钟后重试，连续两次则停止 |
 | 竖屏 UI | `scripts/hv-portrait.user.js` | 0.9.108 | 手机端页面布局重排与触屏导航；JPX auto 省电/降载；恢复纸娃娃缩放；彩虹小马选项参考图紧凑显示 |
 | 图像分类助手 | `scripts/hv-pony-assist.user.js` | 5.14 | 置信度标注；v9 模型；GM 可选倒计时剩余 N 秒自动提交（开关与秒数分开设置，可提前开启，默认关，合并用户已勾选）；有小马时状态条显示倒计时，无小马隐藏；samples 唯一数据源 |
 | 延迟探针 | `scripts/hv-latency-lite.user.js` | 1.7.6 | 回合/换页延迟、事件时间线、TPS 计时拆分、折叠记忆 Late、状态上限 |
@@ -27,6 +28,7 @@
 使用 Tampermonkey 安装对应脚本：
 
 - [提醒助手](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/Riddle-Notification.user.js)
+- [睡眠遭遇战](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-sleep-encounter.user.js)
 - [竖屏 UI](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-portrait.user.js)
 - [图像分类助手](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js)
 - [延迟探针](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-latency-lite.user.js)
@@ -34,6 +36,16 @@
 - [精力范围](https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/HV-Stamina-Range.user.js)
 
 脚本会通过各自的 `@updateURL` 自动检查更新。
+
+## 睡眠遭遇战
+
+安装 `hv-sleep-encounter.user.js` 后，在 HentaiVerse 页面左下角点「开启今晚循环」：
+
+- 第一轮立即开始；之后每轮完成并离开战斗后随机等 **35~45 分钟**再点下一次
+- 点击 HVUT 的遭遇战按钮后弹「未获得链接」：固定 35 分钟后重试；连续两次仍未获得链接则停止，视为今日次数已用完（不做本地 24 次计数）
+- 进入后只在 JPX 为 manual 时启动一次；小马谜题交给小马助手，等待期间不刷新、不新进遭遇战
+- 依赖：HVUT 遭遇战提醒、JPX 的 `Auto finish battle` 和 `Auto next round`、小马助手的自动提交；开启前需关闭小马提醒自己的自动战斗（避免两边同时控制 JPX）
+- 建议在电脑浏览器保持运行；脚本会显示阶段、下次时间、失败原因，可随时「停止循环」
 
 ## 目录结构
 
@@ -43,6 +55,7 @@ pony-model/
 ├── CHANGELOG.md
 ├── scripts/
 │   ├── Riddle-Notification.user.js
+│   ├── hv-sleep-encounter.user.js
 │   ├── hv-portrait.user.js
 │   ├── hv-pony-assist.user.js
 │   ├── hv-latency-lite.user.js

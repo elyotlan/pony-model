@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV睡眠遭遇战
 // @namespace    hv-sleep-encounter
-// @version      0.1.0
+// @version      0.1.1
 // @description  睡前开启：每轮完成后随机等 35~45 分钟，点击 HVUT 遭遇战入口，进入后启动 JPX 自动战斗；点击后「未获得链接」则固定 35 分钟后重试，连续两次则停止（不做本地次数计数）。
 // @match        *://*.hentaiverse.org/*
 // @grant        GM_getValue
@@ -227,6 +227,20 @@
     };
   }
 
+  function jpxSettingsIssue() {
+    const cfg = jpxConfigInfo();
+    if (!cfg.found) {
+      return '进入战斗后仍读不到 JPX 战斗配置，无法确认自动结束和自动下一轮已开启；未启动 JPX，已停止。';
+    }
+    const missing = [];
+    if (!cfg.autoFinish) { missing.push('Auto finish battle（自动结束战斗）'); }
+    if (!cfg.autoNext) { missing.push('Auto next round（自动下一轮）'); }
+    if (missing.length) {
+      return '进入战斗后发现 JPX 未开启 ' + missing.join('、') + '；未启动 JPX，已停止。';
+    }
+    return '';
+  }
+
   function getReControl() {
     const byId = document.getElementById('hvm-encounter');
     if (byId && normText(byId.textContent)) { return byId; }
@@ -283,13 +297,7 @@
     if (getRiddleAutoState()) {
       issues.push('小马提醒的自动战斗处于开启状态（🟢），请先点它切回关闭（🔴/🔊）后再开睡眠循环');
     }
-    const cfg = jpxConfigInfo();
-    if (!cfg.found) {
-      issues.push('未找到 JPX-PLUS 的战斗配置；请确认 JPX-PLUS 已安装并加载');
-    } else {
-      if (!cfg.autoFinish) { issues.push('请先在 JPX-PLUS 设置里开启 Auto finish battle（自动结束战斗）'); }
-      if (!cfg.autoNext) { issues.push('请先在 JPX-PLUS 设置里开启 Auto next round（自动下一轮）'); }
-    }
+    // JPX 的战斗配置在非战斗页可能尚未生成，不能在这里读取；进入战斗后再校验。
     if (!getReControl()) {
       issues.push('未找到 HVUT 的遭遇战按钮；需要启用 HVUT 的随机遭遇战提醒，并在能看到顶部栏的页面开启');
     }
@@ -628,6 +636,14 @@
         rt.lastStartAt = 0;
       }
       rt.lastState = 'manual';
+      // JPX 配置只有在战斗页才可靠；首次触发自动前再作为最终闸门校验。
+      if (rt.startAttempts === 0) {
+        const settingsIssue = jpxSettingsIssue();
+        if (settingsIssue) {
+          blockState(s, 'jpx-settings', settingsIssue);
+          return;
+        }
+      }
       if (rt.lastStartAt && now - rt.lastStartAt < CFG.jpxStartRetryMs) { return; }
       if (rt.startAttempts >= CFG.jpxMaxAttempts) {
         blockState(s, 'jpx-start', '已尝试启动 JPX 两次，但它仍停留在 manual 状态，已停止。');
@@ -785,10 +801,14 @@
 
   function envSummary() {
     const cfg = jpxConfigInfo();
-    const finish = cfg.found ? (cfg.autoFinish ? '开' : '关') : '?';
-    const next = cfg.found ? (cfg.autoNext ? '开' : '关') : '?';
-    return 'JPX 自动结束 ' + finish + ' · 自动下一轮 ' + next
-      + ' · 小马提醒自动 ' + (getRiddleAutoState() ? '开⚠️' : (document.getElementById('__hv_audio_toggle') ? '关' : '未加载'));
+    const riddle = '小马提醒自动 ' + (getRiddleAutoState() ? '开⚠️' : (document.getElementById('__hv_audio_toggle') ? '关' : '未加载'));
+    if (!cfg.found) {
+      const where = isBattleDom() ? '未读取到（启动前会阻止）' : '进入战斗后校验';
+      return 'JPX 设置：' + where + ' · ' + riddle;
+    }
+    const finish = cfg.autoFinish ? '开' : '关';
+    const next = cfg.autoNext ? '开' : '关';
+    return 'JPX 自动结束 ' + finish + ' · 自动下一轮 ' + next + ' · ' + riddle;
   }
 
   function renderUi(s) {

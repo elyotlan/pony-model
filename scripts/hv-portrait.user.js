@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.111
+// @version      0.9.112
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -3001,7 +3001,7 @@ html.hvm #ctrl-widget {
     ['player', 'log', 'monster'].forEach(function (kind) {
       var r = document.getElementById('hvm-battle-' + kind + '-range');
       if (!r) return;
-      var locked = kind === 'monster' && hvmPaperDollActive();
+      var locked = kind === 'monster' && hvmPaperDollLocksMonsterScale();
       var v = locked ? 100 : getBattleScale(kind);
       r.value = String(v);
       r.disabled = locked;
@@ -3015,7 +3015,7 @@ html.hvm #ctrl-widget {
   function hvmApplyBattleScales() {
     var p = getBattleScale('player');
     var l = getBattleScale('log');
-    var m = hvmPaperDollActive() ? 100 : getBattleScale('monster');
+    var m = hvmPaperDollLocksMonsterScale() ? 100 : getBattleScale('monster');
     var sig = p + '|' + l + '|' + m;
     if (sig === hvmAppliedBattleScales) return;
     hvmAppliedBattleScales = sig;
@@ -3023,6 +3023,7 @@ html.hvm #ctrl-widget {
     st.setProperty('--hvm-player-zoom', String(p / 100));
     st.setProperty('--hvm-log-zoom', (l / p).toFixed(6));
     st.setProperty('--hvm-monster-zoom', String(m / 100));
+    hvmRefreshPaperDollLayout();
   }
   function getMarginY() {
     var v = 0;
@@ -3092,6 +3093,7 @@ html.hvm #ctrl-widget {
       csp.style.setProperty('max-width', 'none', 'important');
       csp.style.setProperty('transform-origin', 'top left', 'important');
     }
+    hvmRefreshPaperDollLayout();
     if (persist) {
       try { localStorage.setItem(STORE + '-zoom-rel:' + zoomProfile(), String(pct)); } catch (e) {}
     }
@@ -3468,6 +3470,14 @@ html.hvm #ctrl-widget {
   var hvmSyncExpBar = null;
   var hvmPaperDollPane = null;
   var hvmPaperDollObs = null;
+
+  // 只有旧版纸娃娃才需要锁住怪物缩放；支持本脚本刷新约定的版本可安全共用缩放。
+  function hvmPaperDollLocksMonsterScale() {
+    return hvmPaperDollActive() && typeof window.__hvpdRefreshMonsterLayout !== 'function';
+  }
+  function hvmRefreshPaperDollLayout() {
+    try { if (typeof window.__hvpdRefreshMonsterLayout === 'function') window.__hvpdRefreshMonsterLayout(); } catch (e) {}
+  }
 
   // 纸娃娃接管 #pane_monster 时暂停本脚本所有怪物卡片布局，避免压扁拟人图。
   function hvmSyncPaperDollMode() {

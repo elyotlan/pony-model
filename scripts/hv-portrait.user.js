@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.110
+// @version      0.9.111
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1620,8 +1620,12 @@ html.hvm #hvm-top #hvm-re-mirror {
 html.hvm.hvm-fighting #battle_left { zoom: var(--hvm-player-zoom, 1) !important; }
 html.hvm.hvm-fighting #battle_right { zoom: var(--hvm-monster-zoom, 1) !important; }
 html.hvm.hvm-fighting #battle_left > #pane_log { zoom: var(--hvm-log-zoom, 1) !important; }
-/* JPX+ floating widget lives outside #csp, so follow the page zoom explicitly */
-html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
+/* JPX+ floating widget lives outside #csp. Use scale (not zoom) so fixed left/top
+   coordinates are not multiplied by the zoom factor or trapped in the top-left quadrant. */
+html.hvm #ctrl-widget {
+  scale: var(--hvm-page-zoom, 1) !important;
+  transform-origin: top left !important;
+}
 `;
 (function () {
   'use strict';
@@ -1895,8 +1899,10 @@ html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
     if (battleMode) {
       htmlParts += '<h4>战斗区域缩放</h4>';
       [['player', '玩家侧'], ['log', '战斗记录'], ['monster', '怪物侧']].forEach(function (d) {
-        var sv = getBattleScale(d[0]);
-        htmlParts += '<div class="hvm-zoom-control"><label>' + d[1] + '缩放 <output id="hvm-battle-' + d[0] + '-out">' + sv + '%</output></label><input id="hvm-battle-' + d[0] + '-range" type="range" min="100" max="200" step="5" value="' + sv + '"><div class="hvm-zoom-note">100–200，在当前页面缩放上叠加</div></div>';
+        var locked = d[0] === 'monster' && hvmPaperDollActive();
+        var sv = locked ? 100 : getBattleScale(d[0]);
+        var note = locked ? '纸娃娃已开启：为避免怪物、信息牌和 debuff 错位，怪物侧暂锁 100%' : '40–200，在当前页面缩放上叠加';
+        htmlParts += '<div class="hvm-zoom-control"><label>' + d[1] + '缩放 <output id="hvm-battle-' + d[0] + '-out">' + sv + '%</output></label><input id="hvm-battle-' + d[0] + '-range" type="range" min="40" max="200" step="5" value="' + sv + '"' + (locked ? ' disabled' : '') + '><div class="hvm-zoom-note" id="hvm-battle-' + d[0] + '-note">' + note + '</div></div>';
       });
     }
     htmlParts += '<div class="hvm-note">竖屏模式只重排布局，不改游戏逻辑；插件自己的设置都在右上角齿轮里。关闭后可随时在地址后加 ?hvm=1 重新启用。</div>';
@@ -1951,7 +1957,7 @@ html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
       if (!r) return;
       r.oninput = function () {
         var v = parseInt(r.value, 10) || 100;
-        v = Math.max(100, Math.min(200, v));
+        v = Math.max(40, Math.min(200, v));
         if (o) o.textContent = v + '%';
         try { localStorage.setItem(STORE + '-battle-scale:' + kind, String(v)); } catch (e) {}
         hvmApplyBattleScales();
@@ -2985,13 +2991,31 @@ html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
     var v = fallback;
     try { v = parseFloat(localStorage.getItem(STORE + '-battle-scale:' + kind) || String(fallback)); } catch (e) {}
     if (!isFinite(v)) v = fallback;
-    return Math.max(100, Math.min(200, v));
+    return Math.max(40, Math.min(200, v));
+  }
+  function hvmPaperDollActive() {
+    var pane = document.getElementById('pane_monster');
+    return !!(pane && pane.classList && pane.classList.contains('hvpd-mm'));
+  }
+  function hvmRefreshBattleScaleControls() {
+    ['player', 'log', 'monster'].forEach(function (kind) {
+      var r = document.getElementById('hvm-battle-' + kind + '-range');
+      if (!r) return;
+      var locked = kind === 'monster' && hvmPaperDollActive();
+      var v = locked ? 100 : getBattleScale(kind);
+      r.value = String(v);
+      r.disabled = locked;
+      var o = document.getElementById('hvm-battle-' + kind + '-out');
+      if (o) o.textContent = v + '%';
+      var note = document.getElementById('hvm-battle-' + kind + '-note');
+      if (note) note.textContent = locked ? '纸娃娃已开启：为避免怪物、信息牌和 debuff 错位，怪物侧暂锁 100%' : '40–200，在当前页面缩放上叠加';
+    });
   }
   var hvmAppliedBattleScales = '';
   function hvmApplyBattleScales() {
     var p = getBattleScale('player');
     var l = getBattleScale('log');
-    var m = getBattleScale('monster');
+    var m = hvmPaperDollActive() ? 100 : getBattleScale('monster');
     var sig = p + '|' + l + '|' + m;
     if (sig === hvmAppliedBattleScales) return;
     hvmAppliedBattleScales = sig;
@@ -3013,6 +3037,36 @@ html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
     var allowed = [360, 390, 430, 560, 720];
     return allowed.indexOf(v) >= 0 ? v : 0;
   }
+  var hvmJpxScaleWidget = null;
+  var hvmJpxRefreshTimer = 0;
+  function hvmPageZoomValue() {
+    var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hvm-page-zoom'));
+    return isFinite(v) && v > 0 ? v : 1;
+  }
+  function hvmQueueJpxPositionRefresh() {
+    if (hvmJpxRefreshTimer) return;
+    hvmJpxRefreshTimer = setTimeout(function () {
+      hvmJpxRefreshTimer = 0;
+      try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+    }, 0);
+  }
+  function hvmAdaptJpxScale() {
+    var w = document.getElementById('ctrl-widget');
+    if (!w) return;
+    if (w !== hvmJpxScaleWidget) {
+      var dw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+      var dh = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+      if (dw && dw.get && dh && dh.get && !w.__hvmScaledOffsetSize) {
+        try {
+          Object.defineProperty(w, 'offsetWidth', { configurable: true, get: function () { return Math.round(dw.get.call(this) * hvmPageZoomValue()); } });
+          Object.defineProperty(w, 'offsetHeight', { configurable: true, get: function () { return Math.round(dh.get.call(this) * hvmPageZoomValue()); } });
+          w.__hvmScaledOffsetSize = true;
+        } catch (e) {}
+      }
+      hvmJpxScaleWidget = w;
+      hvmQueueJpxPositionRefresh();
+    }
+  }
   function applyGlobalZoom(pct, persist) {
     if (pct == null) pct = getZoomPct();
     pct = Math.max(50, Math.min(250, Number(pct) || 100));
@@ -3022,8 +3076,11 @@ html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
     if (content < 80) { content = 80; m = Math.max(0, (window.innerWidth - content) / 2); }
     var cw = getLayoutWidth();
     var z = cw ? (content / cw) * (pct / 100) : (0.50 * pct / 100);
+    var prevPageZoom = document.documentElement.style.getPropertyValue('--hvm-page-zoom');
     document.documentElement.style.setProperty('--hvm-zoom', z);
     document.documentElement.style.setProperty('--hvm-page-zoom', z);
+    hvmAdaptJpxScale();
+    if (prevPageZoom !== String(z)) hvmQueueJpxPositionRefresh();
     hvmApplyBattleScales();
     var csp = document.getElementById('csp');
     if (csp) {
@@ -3418,6 +3475,8 @@ html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
     var on = !!(pane && pane.classList && pane.classList.contains('hvpd-mm'));
     if (document.documentElement.classList.contains('hvm-paperdoll') !== on) {
       document.documentElement.classList.toggle('hvm-paperdoll', on);
+      hvmApplyBattleScales();
+      hvmRefreshBattleScaleControls();
     }
     if (pane !== hvmPaperDollPane) {
       hvmPaperDollPane = pane;
@@ -3474,6 +3533,7 @@ html.hvm #ctrl-widget { zoom: var(--hvm-page-zoom, 1) !important; }
   }
   function hvmBindJpxState() {
     var w = document.getElementById('ctrl-widget');
+    hvmAdaptJpxScale();
     if (w && w !== hvmJpxWidget) {
       hvmJpxWidget = w;
       if (hvmJpxStateObs) { try { hvmJpxStateObs.disconnect(); } catch (e) {} }

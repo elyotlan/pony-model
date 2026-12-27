@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV睡眠遭遇战
 // @namespace    hv-sleep-encounter
-// @version      0.1.6
+// @version      0.1.7
 // @description  睡前开启：每轮完成后随机等 35~45 分钟，点击 HVUT 遭遇战入口，进入后启动 JPX 自动战斗；点击后「未获得链接」则固定 35 分钟后重试，连续两次则停止（不做本地次数计数）。
 // @match        *://*.hentaiverse.org/*
 // @grant        GM_getValue
@@ -278,6 +278,14 @@
     return false;
   }
 
+  function isKeyGenerationFailureMessage(raw) {
+    const t = normText(raw);
+    if (!t) { return false; }
+    if (/Failed to generate a new Random Encounter key/i.test(t)) { return true; }
+    return /(?:生成|建立|创建|創建).{0,20}(?:遭遇战|遭遇戰).{0,12}(?:密钥|密鑰|金钥|金鑰|key).{0,8}(?:失败|失敗)/i.test(t)
+      || /(?:遭遇战|遭遇戰).{0,12}(?:密钥|密鑰|金钥|金鑰).{0,12}(?:生成|建立|创建|創建).{0,8}(?:失败|失敗)/i.test(t);
+  }
+
   function preflightIssues() {
     const issues = [];
     if (!HAS_GM) { issues.push('GM 存储不可用（需要 Tampermonkey 的 GM_getValue / GM_setValue）'); }
@@ -420,6 +428,41 @@
     return true;
   }
 
+  function applyKeyGenerationFailure(s) {
+    if (!s || !s.enabled || s.phase !== 'entering') { return false; }
+    const t = Date.now();
+    const n = (Number(s.noLinkStreak) || 0) + 1;
+    s.noLinkStreak = n;
+    s.attemptAt = 0;
+    s.enteredAt = 0;
+    s.battleSeenAt = 0;
+    s.finishSeenAt = 0;
+    s.riddleSince = 0;
+    s.progressSig = '';
+    s.lastProgressAt = t;
+    if (n >= 2) {
+      s.enabled = false;
+      s.phase = 'blocked';
+      s.blockedReason = '连续两次生成遭遇战密钥失败：按约定视为今日 24 轮遭遇战已用完，已停止今晚循环。';
+      s.blockedAt = t;
+      s.nextDueAt = 0;
+      s.dueKind = 'normal';
+      s.owner = '';
+      s.leaseUntil = 0;
+      s.lastResult = { at: t, type: 'keygen_failed', message: s.blockedReason };
+    } else {
+      s.phase = 'wait';
+      s.dueKind = 'no_link_retry';
+      s.nextDueAt = t + CFG.noLinkRetryMs;
+      s.lastResult = { at: t, type: 'keygen_failed', message: 'HVUT 未能生成新的遭遇战密钥；按未获得链接规则，固定 35 分钟后重试（1/2）' };
+    }
+    writeState(s);
+    // 让 HVUT 自己管理它的错误遮罩；睡眠脚本只识别并改变调度状态，不点遮罩。
+    capture = null;
+    rt = freshRuntime();
+    return true;
+  }
+
   function findNoLinkNodeInCapture() {
     if (!capture) { return null; }
     for (let i = capture.nodes.length - 1; i >= 0; i--) {
@@ -427,6 +470,17 @@
       if (!node || !node.isConnected) { continue; }
       const text = normText(node.innerText || node.textContent || '');
       if (text && isNoLinkMessage(text)) { return node; }
+    }
+    return null;
+  }
+
+  function findKeyGenerationFailureNodeInCapture() {
+    if (!capture) { return null; }
+    for (let i = capture.nodes.length - 1; i >= 0; i--) {
+      const node = capture.nodes[i];
+      if (!node || !node.isConnected) { continue; }
+      const text = normText(node.innerText || node.textContent || '');
+      if (text && isKeyGenerationFailureMessage(text)) { return node; }
     }
     return null;
   }
@@ -500,7 +554,21 @@
   }
 
   function tickEntering(s, now) {
-    if (isEncounterUrl()) {
+    // 先看本次点击后新出现的失败弹窗。上一轮留下的 encounter URL 仍可能在地址栏，
+    // 不能凭它直接认定这次已经成功进入新战斗。
+    const keyFail = findKeyGenerationFailureNodeInCapture();
+    if (keyFail) {
+      applyKeyGenerationFailure(s);
+      return;
+    }
+    const popup = findNoLinkNodeInCapture();
+    if (popup) {
+      applyNoLink(s, normText(popup.innerText || popup.textContent || ''), popup);
+      return;
+    }
+
+    // 成功进入必须同时有 encounter URL 和真实战斗 DOM；只有 URL 可能是上一轮的残留。
+    if (isEncounterUrl() && isBattleDom()) {
       s.phase = 'battle';
       s.enteredAt = now;
       s.battleSeenAt = now;
@@ -511,11 +579,6 @@
       writeState(s);
       capture = null;
       rt = freshRuntime();
-      return;
-    }
-    const popup = findNoLinkNodeInCapture();
-    if (popup) {
-      applyNoLink(s, normText(popup.innerText || popup.textContent || ''), popup);
       return;
     }
 

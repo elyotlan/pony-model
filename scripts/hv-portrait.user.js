@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.108
+// @version      0.9.109
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -169,17 +169,17 @@ html.hvm div.btsd { padding-left:2px !important; float:none !important; }
 html.hvm div.bti1 { width:100% !important; box-sizing:border-box; font-size:12px; }
 html.hvm div.bti2 { width:24px; }
 html.hvm div.bti3 { width:auto !important; flex:1; }
-html.hvm #pane_monster { width:100% !important; }
-html.hvm div.btm1 { width:100% !important; height:auto !important; min-height:50px; box-sizing:border-box; margin:6px 0 !important; }
-html.hvm div.btm2 { width:58px !important; height:auto !important; }
-html.hvm div.btm3 { width:calc(100% - 58px) !important; padding:2px 4px 0 !important; box-sizing:border-box; }
-html.hvm div.btm3 span { position:static !important; float:right; font-size:11px; }
-html.hvm div.btm3 > div { white-space:normal !important; }
-html.hvm div.btm4 { width:100% !important; clear:both; float:none !important; margin:0 !important; padding:0 4px; display:flex !important; gap:2px; height:auto !important; }
-html.hvm div.btm5 { width:120px !important; flex:0 0 auto; }
-html.hvm div.btm6 { display:none !important; }
-html.hvm div.btm1 .monster-hp { font-size:11px; text-align:right; padding:0 6px 2px; }
-html.hvm #ta_monster_1, html.hvm #ta_monster_2 { display:none !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster { width:100% !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 { width:100% !important; height:auto !important; min-height:50px; box-sizing:border-box; margin:6px 0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm2 { width:58px !important; height:auto !important; }
+html.hvm:not(.hvm-paperdoll) div.btm3 { width:calc(100% - 58px) !important; padding:2px 4px 0 !important; box-sizing:border-box; }
+html.hvm:not(.hvm-paperdoll) div.btm3 span { position:static !important; float:right; font-size:11px; }
+html.hvm:not(.hvm-paperdoll) div.btm3 > div { white-space:normal !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { width:100% !important; clear:both; float:none !important; margin:0 !important; padding:0 4px; display:flex !important; gap:2px; height:auto !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 { width:120px !important; flex:0 0 auto; }
+html.hvm:not(.hvm-paperdoll) div.btm6 { display:none !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 .monster-hp { font-size:11px; text-align:right; padding:0 6px 2px; }
+html.hvm:not(.hvm-paperdoll) #ta_monster_1, html.hvm:not(.hvm-paperdoll) #ta_monster_2 { display:none !important; }
 html.hvm #expholder { position:relative !important; top:auto !important; left:auto !important; width:100% !important; height:14px !important; margin-top:6px; }
 html.hvm #expholder > img:first-child { width:100% !important; }
 html.hvm #pane_completion { font-size:12px; }
@@ -281,12 +281,12 @@ html.hvm .eqb > div:first-child .fc4 { display:block !important; }
 /* purchase: static help blurb wastes the detail slot */
 
 /* battle: monster rows as a grid */
-html.hvm div.btm1 { display:grid !important; grid-template-columns:58px minmax(0,1fr); grid-template-areas:"num name" "bars bars" "hp hp"; column-gap:4px; padding:5px 6px !important; }
-html.hvm div.btm2 { grid-area:num; width:52px !important; float:none !important; }
-html.hvm div.btm3 { grid-area:name; float:none !important; width:auto !important; padding:0 !important; min-width:0; font-size:11px !important; }
-html.hvm div.btm3 span[data-field] { display:block !important; float:none !important; text-align:right; font-size:11px !important; }
-html.hvm div.btm4 { grid-area:bars; float:none !important; width:100% !important; }
-html.hvm div.btm1 .monster-hp { grid-area:hp; justify-self:end; position:static !important; font-size:10px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 { display:grid !important; grid-template-columns:58px minmax(0,1fr); grid-template-areas:"num name" "bars bars" "hp hp"; column-gap:4px; padding:5px 6px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm2 { grid-area:num; width:52px !important; float:none !important; }
+html.hvm:not(.hvm-paperdoll) div.btm3 { grid-area:name; float:none !important; width:auto !important; padding:0 !important; min-width:0; font-size:11px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm3 span[data-field] { display:block !important; float:none !important; text-align:right; font-size:11px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { grid-area:bars; float:none !important; width:100% !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 .monster-hp { grid-area:hp; justify-self:end; position:static !important; font-size:10px !important; }
 html.hvm .bttp { height:auto !important; max-height:42vh !important; min-height:0 !important; }
 html.hvm #pane_log { height:32vh !important; }
 
@@ -356,9 +356,9 @@ html.hvm #attr_table > tbody > tr:last-child > td[colspan="3"] img { width:auto 
 html.hvm #attr_table > tbody > tr:last-child > td#remaining_exp { display:block !important; width:100% !important; text-align:right; }
 
 /* battle bars scale with the row on narrow phones */
-html.hvm div.btm4 { padding:0 !important; }
-html.hvm div.btm5 { width:calc((100% - 4px) / 3) !important; min-width:0 !important; }
-html.hvm div.btm5 .chbd { width:100% !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { padding:0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 { width:calc((100% - 4px) / 3) !important; min-width:0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 .chbd { width:100% !important; }
 
 
 
@@ -406,13 +406,13 @@ html.hvm #pane_log { height:30vh !important; min-height:120px !important; }
 
 html.hvm img.btqi { left:3px; top:2px; }
 html.hvm img.btqb { left:0; top:0; }
-html.hvm div.btm1 { grid-template-columns:52px minmax(0,1fr) auto; grid-template-areas:"num name debuff" "num bars debuff" "num hp debuff"; column-gap:4px; padding:3px 6px !important; min-height:48px !important; }
-html.hvm div.btm4 { grid-area:bars; flex-direction:column !important; width:120px !important; gap:1px !important; justify-self:start; }
-html.hvm div.btm5 { width:120px !important; flex:0 0 auto !important; }
-html.hvm div.btm5 .chbd { width:120px !important; }
-html.hvm div.btm6 { display:flex !important; grid-area:debuff; position:static !important; left:auto !important; top:auto !important; width:auto !important; max-width:110px; height:auto !important; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:1px; margin:0 !important; }
-html.hvm div.btm6 img { width:18px; height:18px; }
-html.hvm div.btm6 .effect-duration { font-size:9px; }
+html.hvm:not(.hvm-paperdoll) div.btm1 { grid-template-columns:52px minmax(0,1fr) auto; grid-template-areas:"num name debuff" "num bars debuff" "num hp debuff"; column-gap:4px; padding:3px 6px !important; min-height:48px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { grid-area:bars; flex-direction:column !important; width:120px !important; gap:1px !important; justify-self:start; }
+html.hvm:not(.hvm-paperdoll) div.btm5 { width:120px !important; flex:0 0 auto !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 .chbd { width:120px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm6 { display:flex !important; grid-area:debuff; position:static !important; left:auto !important; top:auto !important; width:auto !important; max-width:110px; height:auto !important; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:1px; margin:0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm6 img { width:18px; height:18px; }
+html.hvm:not(.hvm-paperdoll) div.btm6 .effect-duration { font-size:9px; }
 
 /* ===== ability page ===== */
 html.hvm #ability_outer { width:100% !important; padding:0 !important; }
@@ -526,8 +526,8 @@ html.hvm #prof_outer td:first-child { width:auto !important; overflow:hidden; te
 html.hvm #prof_outer td:last-child { width:70px !important; }
 
 /* battle: monster cards at half width, left aligned */
-html.hvm #pane_monster { width:100% !important; }
-html.hvm div.btm1 { width:100% !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster { width:100% !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 { width:100% !important; }
 html.hvm #battle_right { border-top:2px ridge #5C0D12; }
 
 /* battle result overlay must stay in the viewport */
@@ -625,13 +625,13 @@ html.hvm #riddleimage img { max-width:100% !important; height:auto; }
 
 
 /* explicit monster grid placement */
-html.hvm div.btm1 { display:grid !important; grid-template-columns:46px minmax(0,1fr) 96px !important; grid-template-rows:auto auto auto !important; grid-template-areas:none !important; column-gap:4px; padding:2px 5px !important; min-height:44px !important; height:auto !important; margin:4px 0 !important; }
-html.hvm div.btm2 { grid-column:1 !important; grid-row:1 / 4 !important; width:46px !important; }
-html.hvm div.btm3 { grid-column:2 !important; grid-row:1 !important; width:auto !important; min-width:0 !important; font-size:11px !important; line-height:1.25 !important; }
-html.hvm div.btm4 { grid-column:2 !important; grid-row:2 !important; width:120px !important; display:flex !important; flex-direction:column !important; gap:1px !important; }
-html.hvm div.btm1 .monster-hp { grid-column:2 !important; grid-row:3 !important; justify-self:start !important; white-space:nowrap !important; font-size:9px !important; padding:0 !important; }
-html.hvm div.btm6 { grid-column:3 !important; grid-row:1 / 4 !important; max-width:96px !important; align-self:center !important; }
-html.hvm div.btm4 { height:auto !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 { display:grid !important; grid-template-columns:46px minmax(0,1fr) 96px !important; grid-template-rows:auto auto auto !important; grid-template-areas:none !important; column-gap:4px; padding:2px 5px !important; min-height:44px !important; height:auto !important; margin:4px 0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm2 { grid-column:1 !important; grid-row:1 / 4 !important; width:46px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm3 { grid-column:2 !important; grid-row:1 !important; width:auto !important; min-width:0 !important; font-size:11px !important; line-height:1.25 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { grid-column:2 !important; grid-row:2 !important; width:120px !important; display:flex !important; flex-direction:column !important; gap:1px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 .monster-hp { grid-column:2 !important; grid-row:3 !important; justify-self:start !important; white-space:nowrap !important; font-size:9px !important; padding:0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm6 { grid-column:3 !important; grid-row:1 / 4 !important; max-width:96px !important; align-self:center !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { height:auto !important; }
 
 
 /* player vitals must reserve layout height */
@@ -702,26 +702,26 @@ html.hvm #pane_completion #btcp {
 }
 
 /* monster cards: half width, debuff outside on the right, shorter */
-html.hvm #pane_monster { width:100% !important; }
-html.hvm div.btm1 {
+html.hvm:not(.hvm-paperdoll) #pane_monster { width:100% !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 {
   display:block !important; position:relative !important;
   width:50% !important; min-height:44px !important; height:auto !important;
   margin:4px 0 !important; padding:2px 4px !important;
 }
-html.hvm div.btm2 { float:left !important; width:40px !important; height:auto !important; }
-html.hvm div.btm3 { margin-left:44px !important; width:auto !important; min-width:0 !important; padding:0 !important; font-size:10.5px !important; line-height:1.2 !important; }
-html.hvm div.btm4 { margin-left:44px !important; width:110px !important; display:flex !important; flex-direction:column !important; gap:1px !important; }
-html.hvm div.btm5 { width:110px !important; }
-html.hvm div.btm5 .chbd { width:110px !important; height:8px !important; overflow:hidden !important; }
+html.hvm:not(.hvm-paperdoll) div.btm2 { float:left !important; width:40px !important; height:auto !important; }
+html.hvm:not(.hvm-paperdoll) div.btm3 { margin-left:44px !important; width:auto !important; min-width:0 !important; padding:0 !important; font-size:10.5px !important; line-height:1.2 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { margin-left:44px !important; width:110px !important; display:flex !important; flex-direction:column !important; gap:1px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 { width:110px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 .chbd { width:110px !important; height:8px !important; overflow:hidden !important; }
 
-html.hvm div.btm1 .monster-hp { margin-left:44px !important; font-size:9px !important; text-align:left !important; white-space:nowrap !important; }
-html.hvm div.btm6 {
+html.hvm:not(.hvm-paperdoll) div.btm1 .monster-hp { margin-left:44px !important; font-size:9px !important; text-align:left !important; white-space:nowrap !important; }
+html.hvm:not(.hvm-paperdoll) div.btm6 {
   position:absolute !important; left:calc(100% + 8px) !important; top:0 !important;
   width:calc(50vw - 16px) !important; max-width:160px !important; min-height:40px !important;
   display:flex !important; flex-wrap:wrap !important; align-content:flex-start !important;
   gap:2px !important; margin:0 !important; padding:2px !important;
 }
-html.hvm div.btm6 img { width:20px !important; height:20px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm6 img { width:20px !important; height:20px !important; }
 
 
 /* HVUT 加点模拟: 按钮可见 + 模拟页做成全屏手机页面 */
@@ -788,14 +788,14 @@ html.hvm #ability_treepane div[class*=" aw"] > div {
 }
 
 /* debuff outside card: fit right half, bigger, click guard */
-html.hvm div.btm6 {
+html.hvm:not(.hvm-paperdoll) div.btm6 {
   left:calc(100% + 4px) !important;
   width:calc(50vw - 28px) !important; max-width:calc(50vw - 28px) !important;
   box-sizing:border-box !important; padding:2px !important; gap:3px !important;
   min-height:44px !important; z-index:6 !important; pointer-events:auto !important;
 }
-html.hvm div.btm6 img { width:26px !important; height:26px !important; }
-html.hvm div.btm6 .effect-duration { font-size:10px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm6 img { width:26px !important; height:26px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm6 .effect-duration { font-size:10px !important; }
 
 /* JPX live proficiency: pin to bottom of every page */
 html.hvm #proficiency-record {
@@ -839,27 +839,27 @@ html.hvm .hvm-effect-cell > .effect-duration {
 
 
 /* debuff box: never wider than right half, hide when empty */
-html.hvm #pane_monster .btm6 {
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 {
   width:calc(50vw - 28px) !important;
   min-width:0 !important; max-width:calc(50vw - 28px) !important;
   left:calc(100% + 4px) !important; box-sizing:border-box !important;
 }
-html.hvm #pane_monster .btm6:empty { display:none !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6:empty { display:none !important; }
 
 /* monster bars: fill and track overlay, not side by side */
-html.hvm div.btm5 .chbd { position:relative !important; width:110px !important; height:8px !important; overflow:hidden !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 .chbd { position:relative !important; width:110px !important; height:8px !important; overflow:hidden !important; }
 
 
 /* monster cards halve height again */
-html.hvm div.btm1 { padding:1px 4px !important; margin:2px 0 !important; min-height:0 !important; }
-html.hvm div.btm2 { width:34px !important; }
-html.hvm div.btm2 div { font-size:9px !important; line-height:1.05 !important; }
-html.hvm div.btm3 { margin-left:38px !important; font-size:10px !important; line-height:1.15 !important; }
-html.hvm div.btm4 { margin-left:38px !important; width:100px !important; gap:0 !important; }
-html.hvm div.btm5 { width:100px !important; }
-html.hvm div.btm5 .chbd { width:100px !important; height:6px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 { padding:1px 4px !important; margin:2px 0 !important; min-height:0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm2 { width:34px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm2 div { font-size:9px !important; line-height:1.05 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm3 { margin-left:38px !important; font-size:10px !important; line-height:1.15 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm4 { margin-left:38px !important; width:100px !important; gap:0 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 { width:100px !important; }
+html.hvm:not(.hvm-paperdoll) div.btm5 .chbd { width:100px !important; height:6px !important; }
 
-html.hvm div.btm1 .monster-hp { margin-left:38px !important; font-size:8px !important; line-height:1.1 !important; }
+html.hvm:not(.hvm-paperdoll) div.btm1 .monster-hp { margin-left:38px !important; font-size:8px !important; line-height:1.1 !important; }
 
 
 /* armory modify: stack the three desktop columns */
@@ -894,7 +894,7 @@ html.hvm #pane_skill {
 }
 html.hvm #pane_skill td.bts { height:34px !important; }
 
-html.hvm #pane_monster .btm6 { justify-content:flex-start !important; align-content:flex-start !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 { justify-content:flex-start !important; align-content:flex-start !important; }
 /* compact ability header: special slots + points + reset in one row */
 html.hvm #ability_top {
   display:flex !important; flex-wrap:wrap !important;
@@ -953,63 +953,63 @@ html.hvm #pane_action > div { flex:0 0 auto !important; width:auto !important; h
 html.hvm #pane_action > div > img, html.hvm #pane_action > div > img.hvm-act-img { opacity:1 !important; width:auto !important; height:11px !important; max-width:none !important; object-fit:contain !important; }
 html.hvm #pane_action .hvm-act-label { display:none !important; }
 /* final compact monster layout: 10 fixed slots, colored bars restored */
-html.hvm #pane_monster .btm1 { height:50px !important; min-height:50px !important; max-height:50px !important; margin:1px 0 !important; padding:1px 3px !important; }
-html.hvm #pane_monster .btm2 { width:34px !important; }
-html.hvm #pane_monster .btm3 { margin-left:38px !important; font-size:9.5px !important; line-height:1.1 !important; }
-html.hvm #pane_monster .btm4 { margin-left:38px !important; width:100px !important; gap:0 !important; }
-html.hvm #pane_monster .btm5 { width:100px !important; }
-html.hvm #pane_monster .btm5 .chbd { position:relative !important; width:100px !important; height:6px !important; overflow:hidden !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm1 { height:50px !important; min-height:50px !important; max-height:50px !important; margin:1px 0 !important; padding:1px 3px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm2 { width:34px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 { margin-left:38px !important; font-size:9.5px !important; line-height:1.1 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm4 { margin-left:38px !important; width:100px !important; gap:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 { width:100px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd { position:relative !important; width:100px !important; height:6px !important; overflow:hidden !important; }
 
-html.hvm #pane_monster .monster-hp { margin-left:38px !important; font-size:8px !important; line-height:1.1 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .monster-hp { margin-left:38px !important; font-size:8px !important; line-height:1.1 !important; }
 html.hvm .hvm-mon-slot { width:50% !important; height:50px !important; margin:1px 0 !important; border:1px dashed rgba(92,13,17,.16) !important; box-sizing:border-box !important; }
 html.hvm, html.hvm body { text-size-adjust:100% !important; -webkit-text-size-adjust:100% !important; }
-html.hvm #pane_monster .btm1 { height:48px !important; min-height:48px !important; max-height:48px !important; }
-html.hvm #pane_monster .btm3 { height:14px !important; max-height:14px !important; overflow:hidden !important; white-space:nowrap !important; font-size:8.5px !important; line-height:1.05 !important; }
-html.hvm #pane_monster .btm3 .fc2, html.hvm #pane_monster .btm3 .fc4 { font-size:8.5px !important; }
-html.hvm #pane_monster .btm4 { margin-top:0 !important; }
-html.hvm #pane_monster .btm5 .chbd { height:5px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm1 { height:48px !important; min-height:48px !important; max-height:48px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 { height:14px !important; max-height:14px !important; overflow:hidden !important; white-space:nowrap !important; font-size:8.5px !important; line-height:1.05 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 .fc2, html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 .fc4 { font-size:8.5px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm4 { margin-top:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd { height:5px !important; }
 
-html.hvm #pane_monster .monster-hp { font-size:7px !important; line-height:8px !important; margin-top:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .monster-hp { font-size:7px !important; line-height:8px !important; margin-top:0 !important; }
 html.hvm .hvm-mon-slot { height:48px !important; }
-html.hvm #pane_monster .btm4 { height:24px !important; max-height:24px !important; overflow:hidden !important; }
-html.hvm #pane_monster .btm5 { height:8px !important; max-height:8px !important; line-height:0 !important; margin:0 !important; padding:0 !important; }
-html.hvm #pane_monster .btm5 .chbd { height:5px !important; margin:1px 0 2px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm4 { height:24px !important; max-height:24px !important; overflow:hidden !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 { height:8px !important; max-height:8px !important; line-height:0 !important; margin:0 !important; padding:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd { height:5px !important; margin:1px 0 2px !important; }
 html.hvm #pane_log { height:280px !important; min-height:280px !important; max-height:280px !important; overflow:auto !important; }
-html.hvm #pane_monster .btm1 { height:56px !important; min-height:56px !important; max-height:56px !important; }
-html.hvm #pane_monster .btm4 { height:36px !important; max-height:36px !important; overflow:visible !important; }
-html.hvm #pane_monster .btm5 { height:12px !important; max-height:12px !important; }
-html.hvm #pane_monster .btm5 .chbd { height:12px !important; width:100px !important; margin:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm1 { height:56px !important; min-height:56px !important; max-height:56px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm4 { height:36px !important; max-height:36px !important; overflow:visible !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 { height:12px !important; max-height:12px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd { height:12px !important; width:100px !important; margin:0 !important; }
 
 html.hvm .hvm-mon-slot { height:56px !important; }
 /* native-style card flow */
-html.hvm #pane_monster .btm1 { position:relative !important; height:56px !important; min-height:56px !important; max-height:56px !important; padding:1px 3px !important; margin:2px 0 !important; overflow:visible !important; }
-html.hvm #pane_monster .btm2 { float:left !important; width:36px !important; height:51px !important; }
-html.hvm #pane_monster .btm3 { float:left !important; width:calc(100% - 36px) !important; height:16px !important; max-height:16px !important; line-height:16px !important; overflow:hidden !important; white-space:nowrap !important; margin:0 !important; padding:0 !important; font-size:9px !important; }
-html.hvm #pane_monster .btm4 { float:none !important; clear:left !important; width:110px !important; height:36px !important; max-height:36px !important; margin:-1px 0 0 36px !important; overflow:visible !important; }
-html.hvm #pane_monster .btm5 { float:left !important; width:110px !important; height:12px !important; margin:0 !important; padding:0 !important; }
-html.hvm #pane_monster .btm5 .chbd { width:110px !important; height:12px !important; margin:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm1 { position:relative !important; height:56px !important; min-height:56px !important; max-height:56px !important; padding:1px 3px !important; margin:2px 0 !important; overflow:visible !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm2 { float:left !important; width:36px !important; height:51px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 { float:left !important; width:calc(100% - 36px) !important; height:16px !important; max-height:16px !important; line-height:16px !important; overflow:hidden !important; white-space:nowrap !important; margin:0 !important; padding:0 !important; font-size:9px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm4 { float:none !important; clear:left !important; width:110px !important; height:36px !important; max-height:36px !important; margin:-1px 0 0 36px !important; overflow:visible !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 { float:left !important; width:110px !important; height:12px !important; margin:0 !important; padding:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd { width:110px !important; height:12px !important; margin:0 !important; }
 
-html.hvm #pane_monster .monster-hp { position:absolute !important; right:3px !important; bottom:1px !important; margin:0 !important; font-size:7px !important; line-height:8px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .monster-hp { position:absolute !important; right:3px !important; bottom:1px !important; margin:0 !important; font-size:7px !important; line-height:8px !important; }
 html.hvm .hvm-mon-slot { height:56px !important; }
 /* final explicit grid card */
-html.hvm #pane_monster .btm1 { display:grid !important; grid-template-columns:34px minmax(0,1fr) !important; grid-template-rows:14px 36px 6px !important; height:56px !important; min-height:56px !important; max-height:56px !important; padding:1px 3px !important; margin:2px 0 !important; }
-html.hvm #pane_monster .btm2 { grid-column:1 !important; grid-row:1 / 3 !important; float:none !important; width:34px !important; height:auto !important; }
-html.hvm #pane_monster .btm3 { grid-column:2 !important; grid-row:1 !important; float:none !important; width:auto !important; height:14px !important; line-height:14px !important; overflow:hidden !important; white-space:nowrap !important; margin:0 !important; padding:0 !important; font-size:9px !important; }
-html.hvm #pane_monster .btm4 { grid-column:2 !important; grid-row:2 !important; float:none !important; clear:none !important; width:100px !important; height:36px !important; margin:0 !important; overflow:visible !important; }
-html.hvm #pane_monster .btm5 { float:none !important; display:block !important; width:100px !important; height:12px !important; margin:0 !important; padding:0 !important; }
-html.hvm #pane_monster .btm5 .chbd { width:100px !important; height:12px !important; margin:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm1 { display:grid !important; grid-template-columns:34px minmax(0,1fr) !important; grid-template-rows:14px 36px 6px !important; height:56px !important; min-height:56px !important; max-height:56px !important; padding:1px 3px !important; margin:2px 0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm2 { grid-column:1 !important; grid-row:1 / 3 !important; float:none !important; width:34px !important; height:auto !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 { grid-column:2 !important; grid-row:1 !important; float:none !important; width:auto !important; height:14px !important; line-height:14px !important; overflow:hidden !important; white-space:nowrap !important; margin:0 !important; padding:0 !important; font-size:9px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm4 { grid-column:2 !important; grid-row:2 !important; float:none !important; clear:none !important; width:100px !important; height:36px !important; margin:0 !important; overflow:visible !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 { float:none !important; display:block !important; width:100px !important; height:12px !important; margin:0 !important; padding:0 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd { width:100px !important; height:12px !important; margin:0 !important; }
 
-html.hvm #pane_monster .monster-hp { grid-column:2 !important; grid-row:3 !important; position:static !important; justify-self:end !important; margin:0 !important; font-size:7px !important; line-height:6px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .monster-hp { grid-column:2 !important; grid-row:3 !important; position:static !important; justify-self:end !important; margin:0 !important; font-size:7px !important; line-height:6px !important; }
 html.hvm .hvm-mon-slot { height:56px !important; }
-html.hvm #pane_monster .btm1 { height:62px !important; min-height:62px !important; max-height:62px !important; grid-template-rows:14px 36px 10px !important; box-sizing:border-box !important; }
-html.hvm #pane_monster .monster-hp { line-height:9px !important; font-size:7px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm1 { height:62px !important; min-height:62px !important; max-height:62px !important; grid-template-rows:14px 36px 10px !important; box-sizing:border-box !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .monster-hp { line-height:9px !important; font-size:7px !important; }
 html.hvm .hvm-mon-slot { height:62px !important; }
 /* readable buffs/debuffs */
 html.hvm #pane_effects .hvm-effect-cell { width:40px !important; height:40px !important; flex:0 0 40px !important; }
 html.hvm #pane_effects .hvm-effect-cell > img { max-width:36px !important; max-height:36px !important; }
 html.hvm #pane_effects .hvm-effect-cell > .effect-duration { font-size:11px !important; line-height:13px !important; height:13px !important; min-width:16px !important; padding:0 3px !important; }
-html.hvm #pane_monster .btm6 img { width:32px !important; height:32px !important; }
-html.hvm #pane_monster .btm6 .effect-duration { font-size:12px !important; line-height:14px !important; height:14px !important; min-width:22px !important; padding:0 3px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 img { width:32px !important; height:32px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 .effect-duration { font-size:12px !important; line-height:14px !important; height:14px !important; min-width:22px !important; padding:0 3px !important; }
 html.hvm #pane_skill, html.hvm #pane_magic, html.hvm #pane_item {
   position:absolute !important; left:0 !important; right:0 !important;
   top:var(--hvm-log-top, 280px) !important; bottom:auto !important;
@@ -1021,8 +1021,8 @@ html.hvm #pane_effects { display:flex !important; flex-wrap:wrap !important; ali
 html.hvm #pane_effects .hvm-effect-cell { width:34px !important; height:46px !important; flex:0 0 34px !important; display:flex !important; flex-direction:column !important; align-items:center !important; position:relative !important; }
 html.hvm #pane_effects .hvm-effect-cell > img { width:30px !important; height:32px !important; max-width:none !important; }
 html.hvm #pane_effects .hvm-effect-cell > .effect-duration { position:static !important; width:34px !important; height:14px !important; line-height:14px !important; min-width:0 !important; padding:0 !important; font-size:10px !important; background:transparent !important; color:#3a2417 !important; border-radius:0 !important; }
-html.hvm #pane_monster .btm6 .effect-duration { font-size:10px !important; line-height:13px !important; height:13px !important; min-width:18px !important; padding:0 2px !important; }
-html.hvm #pane_monster .btm6 img { width:26px !important; height:26px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 .effect-duration { font-size:10px !important; line-height:13px !important; height:13px !important; min-width:18px !important; padding:0 2px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 img { width:26px !important; height:26px !important; }
 html.hvm #pane_log { display:block !important; }
 html.hvm #pane_skill, html.hvm #pane_magic, html.hvm #pane_item { background:#f2efe2 !important; border:2px solid #5c0d11 !important; border-radius:6px !important; }
 /* infopane: prevent icon wrap and stop height jumping */
@@ -1031,7 +1031,7 @@ html.hvm #infopane > div[style*="position:relative"] { overflow:hidden !importan
 html.hvm #infopane > div[style*="position:relative"] > div:first-child { width:calc(100% - 40px) !important; float:left !important; box-sizing:border-box !important; }
 html.hvm #infopane > div[style*="position:relative"] > div:nth-child(2) { float:right !important; width:32px !important; height:32px !important; margin-top:2px !important; }
 /* reserve exactly 10 monster rows: card 62 + 2*2 margin = 66px */
-html.hvm #pane_monster { height:660px !important; min-height:660px !important; max-height:660px !important; overflow:visible !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster { height:660px !important; min-height:660px !important; max-height:660px !important; overflow:visible !important; }
 html.hvm #pane_completion.hvm-show { position:static !important; max-height:none !important; height:auto !important; overflow:visible !important; width:auto !important; margin:10px 8px 24px !important; }
 html.hvm #pane_completion.hvm-show #btcp { max-height:none !important; height:auto !important; overflow:visible !important; }
 html.hvm #pane_completion.hvm-show #btcp > div { max-height:none !important; overflow:visible !important; }
@@ -1090,9 +1090,9 @@ html.hvm.hvm-armory #csp { zoom:0.5 !important; width:200% !important; transform
 #hvm-top .hvm-in::-webkit-scrollbar { display:none !important; }
 #hvm-native { overflow:visible !important; flex:0 0 auto !important; }
 /* use native monster bar images: keep their inline widths, only size the container */
-html.hvm #pane_monster .btm5 .chbd { position:relative !important; width:120px !important; height:12px !important; overflow:hidden !important; }
-html.hvm #pane_monster .btm5 .chbd img { position:absolute !important; left:0 !important; top:0 !important; height:12px !important; max-width:none !important; }
-html.hvm #pane_monster .btm5 { width:120px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd { position:relative !important; width:120px !important; height:12px !important; overflow:hidden !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 .chbd img { position:absolute !important; left:0 !important; top:0 !important; height:12px !important; max-width:none !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm5 { width:120px !important; }
 /* spacing adjustments */
 html.hvm #quickbar { column-gap:0px !important; row-gap:0px !important; }
 html.hvm #pane_skill td.bts { height:24px !important; padding:2px 4px !important; }
@@ -1179,19 +1179,19 @@ html.hvm #prof_outer > div > div:first-child .fc4 { height:auto !important; min-
 html.hvm #prof_outer > div > div:first-child .fc4 div { font-size:22px !important; text-align:center !important; }
 /* adapt to JPX+ effect-duration negative margin */
 html.hvm .hvm-effect-cell > .effect-duration { margin-left:0 !important; margin-right:0 !important; }
-html.hvm #pane_monster .btm6 .effect-duration { left:0 !important; right:auto !important; width:100% !important; min-width:0 !important; text-align:center !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 .effect-duration { left:0 !important; right:auto !important; width:100% !important; min-width:0 !important; text-align:center !important; }
 html.hvm #pane_effects .hvm-effect-cell > .effect-duration { margin-left:0 !important; margin-right:0 !important; }
 html.hvm #hvm-hscroll-spacer { display:block !important; height:1px !important; pointer-events:none !important; }/* let JPX+ position monster effect durations */
-html.hvm #pane_monster .btm6 { display:block !important; white-space:normal !important; line-height:1 !important; }
-html.hvm #pane_monster .btm6 > img { display:inline-block !important; vertical-align:top !important; width:26px !important; height:26px !important; }
-html.hvm #pane_monster .btm6 .effect-duration {
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 { display:block !important; white-space:normal !important; line-height:1 !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 > img { display:inline-block !important; vertical-align:top !important; width:26px !important; height:26px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 .effect-duration {
   display:inline-block !important; position:relative !important;
   left:auto !important; right:auto !important; top:auto !important; bottom:auto !important;
   width:30px !important; min-width:0 !important; margin-left:0 !important; margin-right:-30px !important;
   height:auto !important; padding:0 !important; background:transparent !important; color:inherit !important;
   font-size:10px !important; line-height:normal !important; text-align:center !important; vertical-align:top !important; z-index:1 !important;
 }
-html.hvm #pane_monster .btm6 .hvm-effect-cell { display:contents !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 .hvm-effect-cell { display:contents !important; }
 /* let JPX+ position player effect durations too */
 html.hvm #pane_effects .hvm-effect-cell { display:contents !important; }
 html.hvm #pane_effects .hvm-effect-cell > .effect-duration,
@@ -1232,15 +1232,15 @@ html.hvm.hvm-mmail-native #mmail_outer { width:1220px !important; min-width:1220
 html.hvm.hvm-mmail-native #mmail_outerlist { width:1200px !important; max-width:none !important; overflow:visible !important; }
 html.hvm.hvm-mmail-native .hvut-mm-list { width:1180px !important; min-width:1180px !important; max-width:none !important; }
 /* monster card: restore JPX attack info on the name line */
-html.hvm #pane_monster .btm3 { overflow:visible !important; padding-right:72px !important; }
-html.hvm #pane_monster .btm3 > div { overflow:hidden !important; text-overflow:ellipsis !important; white-space:nowrap !important; }
-html.hvm #pane_monster .btm3 span[data-field="monTrAtkPl"] {
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 { overflow:visible !important; padding-right:72px !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 > div { overflow:hidden !important; text-overflow:ellipsis !important; white-space:nowrap !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm3 span[data-field="monTrAtkPl"] {
   position:absolute !important; right:2px !important; top:0 !important;
   display:inline !important; float:none !important; text-align:right !important;
   font-size:9px !important; line-height:14px !important; white-space:nowrap !important; z-index:3 !important;
 }
 /* debuff box back to its native absolute position */
-html.hvm #pane_monster .btm6 {
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 {
   position:absolute !important; top:16px !important; left:164px !important;
   width:190px !important; min-width:0 !important; max-width:190px !important;
   height:32px !important; min-height:32px !important; max-height:32px !important;
@@ -1248,9 +1248,9 @@ html.hvm #pane_monster .btm6 {
   float:left !important; padding:2px 0 0 1px !important; box-sizing:border-box !important; z-index:2 !important;
 }
 /* debuff box 1.4x at native position */
-html.hvm #pane_monster .btm6 { transform:scale(1.4) !important; transform-origin:top left !important; }
-html.hvm #pane_monster .btm6 { left:170px !important; transform:scale(2) !important; transform-origin:top left !important; }
-html.hvm #pane_monster .btm6 { left:100% !important; transform:scale(1.6) !important; transform-origin:top left !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 { transform:scale(1.4) !important; transform-origin:top left !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 { left:170px !important; transform:scale(2) !important; transform-origin:top left !important; }
+html.hvm:not(.hvm-paperdoll) #pane_monster .btm6 { left:100% !important; transform:scale(1.6) !important; transform-origin:top left !important; }
 /* player buffs: 1.6x like monster debuffs, and let taps through overlays */
 html.hvm #pane_effects img { width:45px !important; height:45px !important; }
 html.hvm #pane_effects .effect-duration { width:48px !important; margin-right:-48px !important; font-size:14px !important; line-height:16px !important; pointer-events:none !important; }
@@ -3342,6 +3342,26 @@ html.hvm #hvm-top #hvm-re-mirror {
   var hvmLastSyncAt = 0;
   var hvmPatchCards = null;
   var hvmSyncExpBar = null;
+  var hvmPaperDollPane = null;
+  var hvmPaperDollObs = null;
+
+  // 纸娃娃接管 #pane_monster 时暂停本脚本所有怪物卡片布局，避免压扁拟人图。
+  function hvmSyncPaperDollMode() {
+    var pane = document.getElementById('pane_monster');
+    var on = !!(pane && pane.classList && pane.classList.contains('hvpd-mm'));
+    if (document.documentElement.classList.contains('hvm-paperdoll') !== on) {
+      document.documentElement.classList.toggle('hvm-paperdoll', on);
+    }
+    if (pane !== hvmPaperDollPane) {
+      hvmPaperDollPane = pane;
+      if (hvmPaperDollObs) { try { hvmPaperDollObs.disconnect(); } catch (e) {} }
+      hvmPaperDollObs = null;
+      if (pane && window.MutationObserver) {
+        hvmPaperDollObs = new MutationObserver(hvmSyncPaperDollMode);
+        hvmPaperDollObs.observe(pane, { attributes: true, attributeFilter: ['class'] });
+      }
+    }
+  }
 
   function hvmReadJpxState() {
     if (document.getElementById('riddlemaster')) return 'manual';
@@ -3407,6 +3427,7 @@ html.hvm #hvm-top #hvm-re-mirror {
 
   function hvmSyncNow() {
     hvmLastSyncAt = Date.now();
+    hvmSyncPaperDollMode();
     hvmBindJpxState();
     hvmObserveSizes();
     if (document.getElementById('pane_completion')) setupCompletion();

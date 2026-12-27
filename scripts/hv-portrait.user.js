@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.113
+// @version      0.9.114
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -3472,6 +3472,8 @@ html.hvm #ctrl-widget {
   var hvmSyncExpBar = null;
   var hvmPaperDollPane = null;
   var hvmPaperDollObs = null;
+  var hvmPaperDollDebuffPane = null;
+  var hvmPaperDollDebuffObs = null;
 
   // 只有旧版纸娃娃才需要锁住怪物缩放；支持本脚本刷新约定的版本可安全共用缩放。
   function hvmPaperDollLocksMonsterScale() {
@@ -3490,7 +3492,8 @@ html.hvm #ctrl-widget {
     }
     return z || 1;
   }
-  // Patched paperdoll calls this after restoring all zooms and finishing its pass.
+  // Callback when available, but the MutationObserver below is the fallback that also
+  // works with the earlier paperdoll compatibility patch and the original script.
   // Measurement and assignment are now in the same coordinate space.
   function hvmPlacePaperDollDebuffs(pane) {
     if (!pane || !pane.classList || !pane.classList.contains('hvpd-mm') || !pane.querySelectorAll) return;
@@ -3515,10 +3518,30 @@ html.hvm #ctrl-widget {
       db.style.setProperty('top', (Math.round((top + dy) * 10) / 10) + 'px', 'important');
     }
   }
+  function hvmSyncPaperDollDebuffObserver(pane) {
+    if (hvmPaperDollDebuffPane === pane && (hvmPaperDollDebuffObs || !pane || !window.MutationObserver)) return;
+    if (hvmPaperDollDebuffObs) { try { hvmPaperDollDebuffObs.disconnect(); } catch (e) {} }
+    hvmPaperDollDebuffObs = null;
+    hvmPaperDollDebuffPane = pane;
+    if (!pane || !window.MutationObserver) return;
+    hvmPaperDollDebuffObs = new MutationObserver(function (muts) {
+      if (!pane.classList || !pane.classList.contains('hvpd-mm')) return;
+      for (var i = 0; i < muts.length; i++) {
+        var t = muts[i].target;
+        if (!t || t.nodeType !== 1 || !t.classList || !t.classList.contains('btm6')) continue;
+        if (t.parentElement && t.parentElement.parentElement === pane) {
+          hvmPlacePaperDollDebuffs(pane);
+          return;
+        }
+      }
+    });
+    hvmPaperDollDebuffObs.observe(pane, { attributes: true, attributeFilter: ['style'], subtree: true });
+  }
   function hvmInstallPaperDollDebuffPlacement() {
-    if (window.__hvpdAfterMonsterLayout === hvmPlacePaperDollDebuffs) return;
-    window.__hvpdAfterMonsterLayout = hvmPlacePaperDollDebuffs;
+    if (window.__hvpdAfterMonsterLayout !== hvmPlacePaperDollDebuffs) window.__hvpdAfterMonsterLayout = hvmPlacePaperDollDebuffs;
+    hvmSyncPaperDollDebuffObserver(document.getElementById('pane_monster'));
     hvmRefreshPaperDollLayout();
+    try { requestAnimationFrame(function () { hvmPlacePaperDollDebuffs(document.getElementById('pane_monster')); }); } catch (e) {}
   }
 
   // 纸娃娃接管 #pane_monster 时暂停本脚本所有怪物卡片布局，避免压扁拟人图。
@@ -3539,6 +3562,7 @@ html.hvm #ctrl-widget {
         hvmPaperDollObs.observe(pane, { attributes: true, attributeFilter: ['class'] });
       }
     }
+    hvmSyncPaperDollDebuffObserver(pane);
   }
 
   function hvmReadJpxState() {

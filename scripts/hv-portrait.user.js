@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.112
+// @version      0.9.113
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1004,6 +1004,8 @@ html.hvm .hvm-mon-slot { height:56px !important; }
 html.hvm:not(.hvm-paperdoll) #pane_monster .btm1 { height:62px !important; min-height:62px !important; max-height:62px !important; grid-template-rows:14px 36px 10px !important; box-sizing:border-box !important; }
 html.hvm:not(.hvm-paperdoll) #pane_monster .monster-hp { line-height:9px !important; font-size:7px !important; }
 html.hvm .hvm-mon-slot { height:62px !important; }
+/* paperdoll draws the real cards; hide our placeholder outlines so they don't look like card bounds */
+html.hvm.hvm-paperdoll #pane_monster > .hvm-mon-slot { display:none !important; }
 /* readable buffs/debuffs */
 html.hvm #pane_effects .hvm-effect-cell { width:40px !important; height:40px !important; flex:0 0 40px !important; }
 html.hvm #pane_effects .hvm-effect-cell > img { max-width:36px !important; max-height:36px !important; }
@@ -3478,6 +3480,46 @@ html.hvm #ctrl-widget {
   function hvmRefreshPaperDollLayout() {
     try { if (typeof window.__hvpdRefreshMonsterLayout === 'function') window.__hvpdRefreshMonsterLayout(); } catch (e) {}
   }
+  function hvmVisualZoom(el) {
+    var z = 1;
+    while (el && el.nodeType === 1) {
+      var v = 1;
+      try { v = parseFloat(getComputedStyle(el).zoom); } catch (e) {}
+      if (isFinite(v) && v > 0) z *= v;
+      el = el.parentElement;
+    }
+    return z || 1;
+  }
+  // Patched paperdoll calls this after restoring all zooms and finishing its pass.
+  // Measurement and assignment are now in the same coordinate space.
+  function hvmPlacePaperDollDebuffs(pane) {
+    if (!pane || !pane.classList || !pane.classList.contains('hvpd-mm') || !pane.querySelectorAll) return;
+    var cards = pane.querySelectorAll(':scope > [id^="mkey_"]');
+    for (var i = 0; i < cards.length; i++) {
+      var b = cards[i];
+      var info = b.querySelector(':scope > .hvpd-mif');
+      var db = b.querySelector(':scope > .btm6');
+      if (!info || !db || !db.firstElementChild) continue;
+      var ir = info.getBoundingClientRect();
+      var dr = db.getBoundingClientRect();
+      if (ir.width < 1 || ir.height < 1 || dr.width < 1 || dr.height < 1) continue;
+      var z = hvmVisualZoom(b);
+      if (!isFinite(z) || z <= 0) z = 1;
+      var dx = (ir.left - dr.left) / z;
+      var dy = (ir.bottom + 2 * z - dr.top) / z;
+      if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05) continue;
+      var left = parseFloat(db.style.left), top = parseFloat(db.style.top);
+      if (!isFinite(left)) left = 0;
+      if (!isFinite(top)) top = 0;
+      db.style.setProperty('left', (Math.round((left + dx) * 10) / 10) + 'px', 'important');
+      db.style.setProperty('top', (Math.round((top + dy) * 10) / 10) + 'px', 'important');
+    }
+  }
+  function hvmInstallPaperDollDebuffPlacement() {
+    if (window.__hvpdAfterMonsterLayout === hvmPlacePaperDollDebuffs) return;
+    window.__hvpdAfterMonsterLayout = hvmPlacePaperDollDebuffs;
+    hvmRefreshPaperDollLayout();
+  }
 
   // 纸娃娃接管 #pane_monster 时暂停本脚本所有怪物卡片布局，避免压扁拟人图。
   function hvmSyncPaperDollMode() {
@@ -3673,6 +3715,7 @@ html.hvm #ctrl-widget {
     setupRiddleZoom();
     setupAttrStep();
     applyGlobalZoom(getZoomPct());
+    hvmInstallPaperDollDebuffPlacement();
     window.addEventListener('resize', function () { applyGlobalZoom(); });
     moveNativeTop();
     setupStaminaIcon();

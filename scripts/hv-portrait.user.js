@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.117
+// @version      0.9.118
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -39,6 +39,7 @@ html.hvm table { border-collapse:collapse; }
 /* top bar */
 #hvm-top { position:fixed; top:0; left:0; right:0; height:var(--hvm-top); z-index:3000; background:linear-gradient(#F4F1E5,#E7E3D4); border-bottom:1px solid #5C0D11; box-shadow:0 1px 3px rgba(0,0,0,.12); }
 #hvm-top .hvm-in { max-width:720px; height:100%; margin:0 auto; display:flex; align-items:center; gap:6px; padding:0 8px; box-sizing:border-box; }
+#hvm-top .hvm-main-status { display:flex; align-items:center; gap:5px; flex:0 1 auto; min-width:0; }
 #hvm-top button, #hvm-top a.hvm-chip { -webkit-appearance:none; appearance:none; border:1px solid #B9A98F; background:#FBF8EC; color:#5C0D11; border-radius:8px; font:700 11px/1 Verdana,"Microsoft YaHei",sans-serif; padding:0 6px; height:30px; display:inline-flex; align-items:center; justify-content:center; gap:4px; white-space:nowrap; }
 #hvm-top button.hvm-menu { width:36px; padding:0; font-size:17px; }
 #hvm-top .hvm-title { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; font:700 14px/1 Verdana,"Microsoft YaHei",sans-serif; color:#5C0D11; }
@@ -372,7 +373,7 @@ html.hvm .hvut-ch-div input { min-height:32px; }
 
 /* native plugin top-right area: encounter + settings gear */
 #hvm-native { display:flex; align-items:center; gap:4px; flex:0 0 auto; min-width:0; }
-#hvm-encounter { max-width:74px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid #B9A98F; background:#FBF8EC; color:#5C0D11; border-radius:8px; font:700 11px/1 Verdana,"Microsoft YaHei",sans-serif; padding:0 6px; height:32px; display:none; align-items:center; cursor:pointer; }
+#hvm-encounter { width:max-content; max-width:none; overflow:visible; white-space:nowrap; box-sizing:border-box; border:1px solid #B9A98F; background:#FBF8EC; color:#5C0D11; border-radius:8px; font:700 11px/1 Verdana,"Microsoft YaHei",sans-serif; padding:0 6px; height:32px; display:none; align-items:center; cursor:pointer; }
 #hvm-encounter.show { display:inline-flex; }
 #hvm-encounter.hot { color:#C00; }
 .hvm-native-gear { position:relative; width:34px; height:30px; display:flex; align-items:center; justify-content:center; border:1px solid #B9A98F; border-radius:8px; background:#FBF8EC; cursor:pointer; flex:0 0 auto; }
@@ -395,8 +396,9 @@ html.hvm .hvut-ch-div input { min-height:32px; }
 
 @media (max-width: 380px) {
   #hvm-top .hvm-in { gap:3px; padding:0 4px; }
+  #hvm-top .hvm-main-status { gap:3px; }
   #hvm-top .hvm-title { font-size:12px; }
-  #hvm-encounter { max-width:66px; font-size:10px; padding:0 4px; }
+  #hvm-encounter { width:max-content; max-width:none; font-size:10px; padding:0 4px; }
 }
 
 
@@ -1335,11 +1337,9 @@ body > div:has(> #toastPane) > * { pointer-events:auto !important; }
 /* bottom tabs: match the 46px top bar */
 #hvm-tabs a, #hvm-tabs button { gap:1px !important; font-size:9px !important; }
 #hvm-tabs a b, #hvm-tabs button b { font-size:16px !important; line-height:17px !important; }
-#hvm-encounter { max-width:58px !important; }
-@media (max-width:380px) { #hvm-encounter { max-width:52px !important; font-size:9.5px !important; } }
-/* encounter countdown: keep native text */
-#hvm-encounter { max-width:110px !important; font-size:10.5px !important; }
-@media (max-width:380px) { #hvm-encounter { max-width:96px !important; font-size:10px !important; } }
+/* encounter countdown: actual text width, no fixed cap */
+#hvm-encounter { width:max-content !important; max-width:none !important; font-size:10.5px !important; }
+@media (max-width:380px) { #hvm-encounter { font-size:10px !important; } }
 /* armory: stable detail pane, list rows never shift */
 html.hvm.hvm-armory #equipselect_right {
   display:flex !important; flex-direction:column !important;
@@ -1556,8 +1556,21 @@ html.hvm.hvm-fighting body {
   padding-top: 36px !important;
 }
 html.hvm.hvm-fighting #hvm-top .hvm-in {
+  position: relative !important;
   height: 36px !important;
   justify-content: flex-start !important;
+  overflow: visible !important;
+}
+html.hvm.hvm-fighting #hvm-top .hvm-main-status {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: max-content !important;
+  max-width: none !important;
+  height: 100% !important;
+  justify-content: center !important;
+  gap: 4px !important;
 }
 html.hvm.hvm-fighting #hvm-top .hvm-title,
 html.hvm.hvm-fighting #hvm-top .hvm-chip[data-act="level"],
@@ -1579,7 +1592,7 @@ html.hvm.hvm-fighting #hvm-top .hvm-range {
   white-space: nowrap !important;
 }
 html.hvm.hvm-fighting #hvm-native {
-  margin-left: auto !important;
+  margin-left: 0 !important;
 }
 html.hvm.hvm-fighting #hvm-native > :not(#hvm-encounter):not(#hvm-re-mirror) {
   display: none !important;
@@ -1599,12 +1612,12 @@ html.hvm #hvm-top #hvm-re-mirror {
 #hvm-re-mirror {
   display: none;
   align-items: center;
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
   white-space: nowrap;
   box-sizing: border-box;
-  height: 34px;
+  height: 32px;
   padding: 0 6px;
   border: 1px solid #B9A98F;
   border-radius: 8px;
@@ -1616,7 +1629,7 @@ html.hvm #hvm-top #hvm-re-mirror {
 #hvm-re-mirror.show { display: inline-flex; }
 #hvm-re-mirror.hot { color: #C00; }
 @media (max-width:380px) {
-  #hvm-re-mirror { max-width: 96px; font-size: 10px; }
+  #hvm-re-mirror { width: max-content; max-width: none; font-size: 10px; }
 }
 /* battle-only local zoom: CSS zoom keeps width:100% inside the existing column */
 html.hvm.hvm-fighting #battle_left { zoom: var(--hvm-player-zoom, 1) !important; }
@@ -1812,14 +1825,16 @@ html.hvm #ctrl-widget {
     topBar.innerHTML = '<div class="hvm-in">' +
       '<button class="hvm-menu" type="button" aria-label="菜单">☰</button>' +
       '<div class="hvm-title">' + esc(page.title.split(' - ')[0]) + '</div>' +
-      '<button class="hvm-chip" type="button" data-act="stamina">' +
-        '<span class="hvm-stamina-main">' +
-          '<img class="hvm-stamina-icon" alt="" style="display:none">' +
-          '<span class="hvm-stamina-value"></span>' +
-        '</span>' +
-      '</button>' +
-      '<button class="hvm-chip" type="button" data-act="level">Lv</button>' +
-      '<div id="hvm-native"></div>' +
+      '<div class="hvm-main-status">' +
+        '<button class="hvm-chip" type="button" data-act="stamina">' +
+          '<span class="hvm-stamina-main">' +
+            '<img class="hvm-stamina-icon" alt="" style="display:none">' +
+            '<span class="hvm-stamina-value"></span>' +
+          '</span>' +
+        '</button>' +
+        '<button class="hvm-chip" type="button" data-act="level">Lv</button>' +
+        '<div id="hvm-native"></div>' +
+      '</div>' +
       '</div>';
     document.body.appendChild(topBar);
 
@@ -3484,6 +3499,29 @@ html.hvm #ctrl-widget {
   function hvmRefreshPaperDollLayout() {
     try { if (typeof window.__hvpdRefreshMonsterLayout === 'function') window.__hvpdRefreshMonsterLayout(); } catch (e) {}
   }
+  function hvmOpenJpxWidgetPanel(kind) {
+    var btn = document.querySelector('#ctrl-widget .jpx-widget-action[data-widget-action="' + kind + '"]');
+    if (!btn) return;
+    try { btn.click(); } catch (e) {}
+  }
+  // Battle normally uses TPS's custom gear instead of HVUT's gear. Mirror the two JPX+
+  // rows there through TPS's public gear API; the real widget buttons open the panels.
+  function hvmSyncJpxBattleGear() {
+    var api = window.__hvGear;
+    var gear = document.getElementById('hvtps-battle-gear');
+    var entries = api && api.entries;
+    function sync(kind, id, label, title) {
+      var has = !!(entries && typeof entries.has === 'function' && entries.has(id));
+      var source = document.querySelector('#ctrl-widget .jpx-widget-action[data-widget-action="' + kind + '"]');
+      if (api && api.register && gear && source) {
+        if (!has) api.register(id, label, title, function () { hvmOpenJpxWidgetPanel(kind); });
+      } else if (has && api && api.unregister) {
+        api.unregister(id);
+      }
+    }
+    sync('settings', 'hvm-jpx-settings', 'JPX+ 设置', '打开 JPX+ 设置');
+    sync('stats', 'hvm-jpx-stats', 'JPX+ 统计', '打开 JPX+ 统计');
+  }
   // 纸娃娃接管 #pane_monster 时暂停本脚本所有怪物卡片布局，避免压扁拟人图。
   function hvmSyncPaperDollMode() {
     var pane = document.getElementById('pane_monster');
@@ -3579,6 +3617,7 @@ html.hvm #ctrl-widget {
   function hvmSyncNow() {
     hvmLastSyncAt = Date.now();
     hvmSyncPaperDollMode();
+    hvmSyncJpxBattleGear();
     hvmBindJpxState();
     hvmObserveSizes();
     if (document.getElementById('pane_completion')) setupCompletion();

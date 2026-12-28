@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.114
+// @version      0.9.115
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1620,6 +1620,8 @@ html.hvm #hvm-top #hvm-re-mirror {
 }
 /* battle-only local zoom: CSS zoom keeps width:100% inside the existing column */
 html.hvm.hvm-fighting #battle_left { zoom: var(--hvm-player-zoom, 1) !important; }
+/* the player buff bar sits in #battle_top, outside #battle_left */
+html.hvm.hvm-fighting #battle_top > #pane_effects { zoom: var(--hvm-player-zoom, 1) !important; }
 html.hvm.hvm-fighting #battle_right { zoom: var(--hvm-monster-zoom, 1) !important; }
 html.hvm.hvm-fighting #battle_left > #pane_log { zoom: var(--hvm-log-zoom, 1) !important; }
 /* JPX+ floating widget lives outside #csp. Use scale (not zoom) so fixed left/top

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 手机竖屏 UI
 // @namespace    hv-portrait
-// @version      0.9.115
+// @version      0.9.116
 // @description  把 HentaiVerse 的固定横屏页面重排成手机竖屏布局（自适应宽度、上下滚动、触屏导航，兼容 HVUT/装备助手）
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -1903,7 +1903,7 @@ html.hvm #ctrl-widget {
     if (battleMode) {
       htmlParts += '<h4>战斗区域缩放</h4>';
       [['player', '玩家侧'], ['log', '战斗记录'], ['monster', '怪物侧']].forEach(function (d) {
-        var locked = d[0] === 'monster' && hvmPaperDollActive();
+        var locked = d[0] === 'monster' && hvmPaperDollLocksMonsterScale();
         var sv = locked ? 100 : getBattleScale(d[0]);
         var note = locked ? '纸娃娃已开启：为避免怪物、信息牌和 debuff 错位，怪物侧暂锁 100%' : '40–200，在当前页面缩放上叠加';
         htmlParts += '<div class="hvm-zoom-control"><label>' + d[1] + '缩放 <output id="hvm-battle-' + d[0] + '-out">' + sv + '%</output></label><input id="hvm-battle-' + d[0] + '-range" type="range" min="40" max="200" step="5" value="' + sv + '"' + (locked ? ' disabled' : '') + '><div class="hvm-zoom-note" id="hvm-battle-' + d[0] + '-note">' + note + '</div></div>';
@@ -3477,9 +3477,11 @@ html.hvm #ctrl-widget {
   var hvmPaperDollDebuffPane = null;
   var hvmPaperDollDebuffObs = null;
 
-  // 只有旧版纸娃娃才需要锁住怪物缩放；支持本脚本刷新约定的版本可安全共用缩放。
+  // 0.9.116 trial: also allow the stock paperdoll. The fallback observer below places debuffs
+  // after its pass. If the stock card layout regresses, restore the old condition:
+  // return hvmPaperDollActive() && typeof window.__hvpdRefreshMonsterLayout !== 'function';
   function hvmPaperDollLocksMonsterScale() {
-    return hvmPaperDollActive() && typeof window.__hvpdRefreshMonsterLayout !== 'function';
+    return false;
   }
   function hvmRefreshPaperDollLayout() {
     try { if (typeof window.__hvpdRefreshMonsterLayout === 'function') window.__hvpdRefreshMonsterLayout(); } catch (e) {}

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HV 自定义怪物图鉴
 // @namespace    hv-custom-monsters
-// @version      1.0.0
+// @version      1.1.0
 // @description  为 HV 纸娃娃添加本地自定义怪物图鉴；自建怪物只进入所选种族的普通随机池
 // @author       lead
 // @match        *://hentaiverse.org/*
@@ -38,6 +38,14 @@ let currentRace = 'all';
 let editingId = null;
 let draftImage = null;
 let ui = null;
+let launchRaf = 0;
+let launchWatched = false;
+let observedLaunchAnchor = null;
+let observedLaunchGuard = null;
+let launchResizeObserver = null;
+let launchAttrObserver = null;
+let launchAnchorAttrObserver = null;
+let launchBodyObserver = null;
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -192,11 +200,13 @@ async function normalizeImageFile(file) {
 /* ---------- UI ---------- */
 
 const CSS = `
-#hvcm-launch { position:fixed; right:8px; bottom:max(14px, calc(env(safe-area-inset-bottom,0px) + 14px)); z-index:3500; height:38px; padding:0 11px; border:1.5px solid #5C0D11; border-radius:19px; background:#F3E8CF; color:#5C0D11; font:700 12px/1 Verdana,"Microsoft YaHei",sans-serif; box-shadow:0 2px 8px rgba(0,0,0,.22); cursor:pointer; touch-action:manipulation; }
-html.hvm #hvcm-launch { bottom:calc(var(--hvm-bottom,46px) + env(safe-area-inset-bottom,0px) + 8px); }
-#hvcm-launch:active { background:#E4D2AC; }
-#hvcm-overlay, #hvcm-editor { position:fixed; inset:0; z-index:2147483000; background:rgba(30,15,5,.56); display:none; align-items:center; justify-content:center; padding:10px; box-sizing:border-box; font:13px/1.45 Verdana,"Microsoft YaHei",sans-serif; color:#2a2320; }
-#hvcm-editor { z-index:2147483010; background:rgba(30,15,5,.38); }
+#hvcm-launch { position:fixed; left:0; top:0; margin:0; z-index:2147482999; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:30px; min-width:46px; padding:0 9px; border:1.5px solid #5C0D11; border-radius:4px; background:linear-gradient(#fff6cf,#ffd65a 60%,#f2b632); color:#5C0D11; font:700 13px/1 Tahoma,Arial,"Microsoft YaHei",sans-serif; box-shadow:0 1px 3px rgba(0,0,0,.35); cursor:pointer; opacity:.88; white-space:nowrap; touch-action:manipulation; user-select:none; }
+#hvcm-launch[hidden] { display:none !important; }
+#hvcm-launch:hover { opacity:1; }
+#hvcm-launch.hvcm-inline { position:static; left:auto; top:auto; z-index:auto; display:inline-flex; margin:0; padding:0 8px; height:auto; min-width:0; flex:none; border-width:1px; border-radius:4px; font:700 8pt/15px Tahoma,Arial,"Microsoft YaHei",sans-serif; box-shadow:0 1px 2px rgba(92,13,17,.4); opacity:1; }
+#hvcm-launch.hvcm-inline:hover { background:linear-gradient(#fffbe6,#ffe189 60%,#f6c24a); }
+#hvcm-overlay, #hvcm-editor { position:fixed; inset:0; z-index:2147483200; background:rgba(30,15,5,.56); display:none; align-items:center; justify-content:center; padding:10px; box-sizing:border-box; font:13px/1.45 Verdana,"Microsoft YaHei",sans-serif; color:#2a2320; }
+#hvcm-editor { z-index:2147483210; background:rgba(30,15,5,.38); }
 #hvcm-overlay.open, #hvcm-editor.open { display:flex; }
 .hvcm-panel { width:min(980px, 97vw); height:min(86vh, 820px); max-height:calc(100dvh - 20px); display:flex; flex-direction:column; background:#F2EFE2; border:2px solid #5C0D11; border-radius:12px; box-shadow:0 14px 48px rgba(0,0,0,.35); overflow:hidden; }
 .hvcm-head { display:flex; align-items:center; gap:10px; padding:9px 12px; background:#E7E2D2; border-bottom:1px solid #5C0D11; flex:none; }
@@ -270,8 +280,10 @@ function injectUi() {
   const launch = document.createElement('button');
   launch.id = 'hvcm-launch';
   launch.type = 'button';
-  launch.textContent = '怪物图鉴';
+  launch.textContent = 'diy';
   launch.title = '打开自定义怪物图鉴';
+  launch.setAttribute('aria-label', '打开自定义怪物图鉴');
+  launch.hidden = true;
   document.body.appendChild(launch);
 
   const wrap = document.createElement('div');
@@ -340,6 +352,150 @@ function injectUi() {
   renderRaces();
   renderGrid();
   updateStatus();
+  setupLaunchWatchers();
+}
+
+function launchVisible(el) {
+  if (!el || !el.isConnected || el.hidden) return false;
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+function scheduleLaunchPlacement() {
+  if (launchRaf) return;
+  const raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+  launchRaf = raf(function () { launchRaf = 0; placeLaunch(); });
+}
+
+function watchLaunchAnchor(anchor) {
+  const guard = anchor && anchor.id === 'hvpd-bpk2' ? document.querySelector('#hvm-top .hvm-main-status') : null;
+  if (observedLaunchAnchor === anchor && observedLaunchGuard === guard) return;
+  if (launchResizeObserver) {
+    for (const old of [observedLaunchAnchor, observedLaunchGuard]) {
+      if (old) { try { launchResizeObserver.unobserve(old); } catch (e) {} }
+    }
+    for (const now of [anchor, guard]) {
+      if (now) { try { launchResizeObserver.observe(now); } catch (e) {} }
+    }
+  }
+  if (launchAnchorAttrObserver) {
+    launchAnchorAttrObserver.disconnect();
+    if (anchor) {
+      launchAnchorAttrObserver.observe(anchor, { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-ok'] });
+      if (anchor.parentElement) launchAnchorAttrObserver.observe(anchor.parentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+      if (guard) launchAnchorAttrObserver.observe(guard, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
+  }
+  observedLaunchAnchor = anchor;
+  observedLaunchGuard = guard;
+}
+
+function battleObstacleRects() {
+  const group = document.querySelector('#hvm-top .hvm-main-status');
+  let nodes = [];
+  if (launchVisible(group)) nodes = [group];
+  else {
+    nodes = [...document.querySelectorAll('#hvm-top .hvm-chip[data-act="stamina"], #hvm-top #hvm-encounter, #hvm-top #hvm-re-mirror')];
+  }
+  const rects = [];
+  for (const el of nodes) {
+    if (!launchVisible(el)) continue;
+    const r = el.getBoundingClientRect();
+    rects.push(r);
+  }
+  return rects;
+}
+
+/* Keep the entry beside the CG book:
+   equipment toolbar -> just before the CG button;
+   battle top bar -> fixed just after #hvpd-bpk2. */
+function placeLaunch() {
+  if (!ui || !ui.launch) return;
+  const launch = ui.launch;
+  const battleBook = document.getElementById('hvpd-bpk2');
+  const equipBook = document.querySelector('#hvpd .bar [data-a="book"]');
+  let anchor = null;
+  let mode = '';
+  if (launchVisible(battleBook)) { anchor = battleBook; mode = 'battle'; }
+  else if (launchVisible(equipBook)) { anchor = equipBook; mode = 'equipment'; }
+  else if (battleBook && battleBook.isConnected) { anchor = battleBook; mode = 'battle'; }
+  else if (equipBook) { anchor = equipBook; mode = 'equipment'; }
+
+  if (!anchor) {
+    if (launch.parentNode !== document.body) document.body.appendChild(launch);
+    launch.classList.remove('hvcm-inline');
+    launch.hidden = true;
+    launch.style.left = '';
+    launch.style.top = '';
+    launch.style.minWidth = '';
+    launch.style.height = '';
+    watchLaunchAnchor(null);
+    return;
+  }
+
+  // Keep observing a temporarily hidden CG button, so the entry returns with it.
+  watchLaunchAnchor(anchor);
+  if (!launchVisible(anchor)) {
+    if (launch.parentNode !== document.body) document.body.appendChild(launch);
+    launch.classList.remove('hvcm-inline');
+    launch.hidden = true;
+    launch.style.left = '';
+    launch.style.top = '';
+    launch.style.minWidth = '';
+    launch.style.height = '';
+    return;
+  }
+
+  const r = anchor.getBoundingClientRect();
+  launch.style.minWidth = r.width + 'px';
+  launch.style.height = r.height + 'px';
+  if (mode === 'equipment') {
+    const bar = anchor.parentNode;
+    if (bar && (launch.parentNode !== bar || launch.nextElementSibling !== anchor)) bar.insertBefore(launch, anchor);
+    launch.classList.add('hvcm-inline');
+    launch.hidden = false;
+    launch.style.left = '';
+    launch.style.top = '';
+  } else {
+    if (launch.parentNode !== document.body) document.body.appendChild(launch);
+    launch.classList.remove('hvcm-inline');
+    launch.hidden = false;
+    let left = r.right + 4;
+    const ownWidth = Math.max(r.width, launch.getBoundingClientRect().width);
+    // In a crowded top bar, stay to the right of the CG book but clear the centered status group.
+    const obstacles = battleObstacleRects();
+    for (let pass = 0; pass < 2; pass++) {
+      for (const ob of obstacles) {
+        const overlapsY = r.top < ob.bottom && r.top + r.height > ob.top;
+        const overlapsX = left < ob.right && left + ownWidth > ob.left;
+        if (overlapsY && overlapsX) left = Math.max(left, ob.right + 4);
+      }
+    }
+    launch.style.left = left + 'px';
+    launch.style.top = r.top + 'px';
+  }
+}
+
+function setupLaunchWatchers() {
+  if (launchWatched) return;
+  launchWatched = true;
+  if (window.MutationObserver) {
+    launchBodyObserver = new MutationObserver(scheduleLaunchPlacement);
+    launchBodyObserver.observe(document.body, { childList: true, subtree: true });
+    launchAttrObserver = new MutationObserver(scheduleLaunchPlacement);
+    launchAttrObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    launchAnchorAttrObserver = new MutationObserver(scheduleLaunchPlacement);
+  }
+  if (window.ResizeObserver) launchResizeObserver = new ResizeObserver(scheduleLaunchPlacement);
+  window.addEventListener('resize', scheduleLaunchPlacement, { passive: true });
+  window.addEventListener('orientationchange', scheduleLaunchPlacement, { passive: true });
+  window.addEventListener('load', scheduleLaunchPlacement, { once: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', scheduleLaunchPlacement, { passive: true });
+  }
+  scheduleLaunchPlacement();
 }
 
 function openGallery() {

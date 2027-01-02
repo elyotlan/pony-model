@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name HV 小马验证码助手 (Assist)
 // @namespace hv-pony-assist
-// @version 5.14
+// @version 5.15
 // @description 在验证码旁给 6 只小马标出模型置信度（绿=很可能，黄=可能）。可选倒计时 N 秒自动提交预测答案（GM 菜单，默认关，合并用户已勾选项）；状态条显示页面倒计时。状态条可点击查看模型输入图；自动保存全部样本，并提供全部样本查看/导出。
 // @match *://*.hentaiverse.org/*
 // @downloadURL  https://raw.githubusercontent.com/elyotlan/pony-model/main/scripts/hv-pony-assist.user.js
@@ -23,11 +23,24 @@
   'use strict';
 
   // ============ 配置 ============
-  var MODEL_TAG = 'v9';
-  var MODEL_URLS = [
-    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/models/model_v9_fp32.onnx',
-    'https://raw.githubusercontent.com/elyotlan/pony-model/main/models/model_v9_fp32.onnx'
+  var MODEL_CONTRACT = '6class-fp32';
+  var MODEL_BASES = [
+    'https://cdn.jsdelivr.net/gh/elyotlan/pony-model@main/models/',
+    'https://raw.githubusercontent.com/elyotlan/pony-model/main/models/'
   ];
+  var MODEL_MANIFEST_URLS = MODEL_BASES.map(function (b) { return b + 'model.json'; });
+  var MODEL_FALLBACK_TAG = 'v10';
+  var MODEL_FALLBACK_FILE = 'model_6class_fp32.onnx';
+  var MODEL_TAG = MODEL_FALLBACK_TAG;
+  var MODEL_FILE = MODEL_FALLBACK_FILE;
+  var MODEL_SHA256 = null;
+  var MODEL_URLS = MODEL_BASES.map(function (b) { return b + MODEL_FILE; });
+  var MODEL_CACHE_KEY = MODEL_FALLBACK_TAG;
+  var sessionTag = MODEL_FALLBACK_TAG;
+  var lastModelTag = MODEL_FALLBACK_TAG;
+  var sessionUsedFallback = false;
+  var sessionManifestResolved = false;
+  var sessionModelTags = new WeakMap();
   var CLASSES = ['ts', 'ra', 'fs', 'rd', 'pp', 'aj'];
   var NAMES = { ts: 'Twilight', ra: 'Rarity', fs: 'Fluttershy', rd: 'Rainbow', pp: 'Pinkie', aj: 'Applejack' };
   var TH = { ts: 0.30, ra: 0.15, fs: 0.45, rd: 0.10, pp: 0.55, aj: 0.15 };
@@ -184,8 +197,8 @@
 
   function cleanOldModels() {
     return idbKeys(IDB_STORE).then(function (keys) {
-      keys.forEach(function (k) { if (k !== MODEL_TAG) idbDel(IDB_STORE, k); });
-      if (keys.length > 1) console.log('[hv-pony] 清理旧模型缓存:', keys.filter(function (k) { return k !== MODEL_TAG; }));
+      keys.forEach(function (k) { if (k !== MODEL_CACHE_KEY) idbDel(IDB_STORE, k); });
+      if (keys.length > 1) console.log('[hv-pony] 清理旧模型缓存:', keys.filter(function (k) { return k !== MODEL_CACHE_KEY; }));
     });
   }
 
@@ -205,6 +218,94 @@
         ontimeout: function () { rej(new Error('timeout')); }
       });
     });
+  }
+
+  function fetchText(url) {
+    return new Promise(function (res, rej) {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: url,
+        responseType: 'text',
+        timeout: 15000,
+        onload: function (r) {
+          var text = typeof r.response === 'string' ? r.response : r.responseText;
+          if (r.status >= 200 && r.status < 300 && typeof text === 'string') res(text);
+          else rej(new Error('HTTP ' + r.status));
+        },
+        onerror: function () { rej(new Error('network')); },
+        ontimeout: function () { rej(new Error('timeout')); }
+      });
+    });
+  }
+
+  function validModelManifest(m) {
+    return !!(m && typeof m === 'object' &&
+      m.contract === MODEL_CONTRACT &&
+      typeof m.version === 'string' && /^[a-z0-9][a-z0-9._-]{0,31}$/i.test(m.version) &&
+      typeof m.file === 'string' && /^model_[a-z0-9._-]+\.onnx$/i.test(m.file) &&
+      typeof m.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(m.sha256) &&
+      Array.isArray(m.labels) && m.labels.join(',') === CLASSES.join(','));
+  }
+
+  // The stable manifest is the only model URL hard-coded by the userscript.
+  // A new compatible weight release only changes model.json + the fixed ONNX file.
+  function versionScore(v) {
+    var m = /^v?(\d+(?:\.\d+)*)/i.exec(String(v || ''));
+    return m ? m[1].split('.').map(Number) : [0];
+  }
+
+  function newerVersion(a, b) {
+    var x = versionScore(a), y = versionScore(b), n = Math.max(x.length, y.length);
+    for (var i = 0; i < n; i++) {
+      var d = (x[i] || 0) - (y[i] || 0);
+      if (d) return d > 0;
+    }
+    return false;
+  }
+
+  async function resolveModelManifest() {
+    var best = null;
+    for (var i = 0; i < MODEL_MANIFEST_URLS.length; i++) {
+      var url = MODEL_MANIFEST_URLS[i] + '?t=' + Date.now();
+      try {
+        var m = JSON.parse(await fetchText(url));
+        if (!validModelManifest(m)) continue;
+        // Compare both mirrors so a stale CDN copy cannot hide a newer raw-GitHub manifest.
+        if (!best || newerVersion(m.version, best.tag)) {
+          best = {
+            tag: m.version,
+            file: m.file,
+            sha256: m.sha256,
+            urls: MODEL_BASES.map(function (b) { return b + m.file; }),
+            cacheKey: m.version + '@' + m.sha256.slice(0, 16).toLowerCase()
+          };
+        }
+      } catch (e) { /* try the next mirror */ }
+    }
+    return best;
+  }
+
+  async function verifyModelHash(buf, expected) {
+    if (!window.crypto || !crypto.subtle || typeof crypto.subtle.digest !== 'function') return false;
+    try {
+      var digest = await crypto.subtle.digest('SHA-256', buf);
+      var got = Array.from(new Uint8Array(digest)).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+      return got === String(expected).toLowerCase();
+    } catch (e) { return false; }
+  }
+
+  async function loadOldCachedModel(preferredKey) {
+    try {
+      var keys = await idbKeys(IDB_STORE);
+      if (!keys.length) return null;
+      keys.sort(function (a, b) {
+        return (b === preferredKey) - (a === preferredKey) ||
+          (b === MODEL_FALLBACK_TAG) - (a === MODEL_FALLBACK_TAG);
+      });
+      var buf = await idbGet(keys[0]);
+      if (buf) return { buf: buf, key: keys[0] };
+    } catch (e) {}
+    return null;
   }
 
   function showInput() {
@@ -369,29 +470,75 @@
   }
 
   function loadSession(force) {
-    if (force) { session = null; loading = null; }
-    if (session) return Promise.resolve(session);
+    if (session && !force) return Promise.resolve(session);
     if (loading) return loading;
     loading = (async function () {
-      var buf = force ? null : await idbGet(MODEL_TAG);
-      if (!buf) {
-        setStatus(force ? '正在更新模型…' : '首次使用，下载模型中…', '#a06000');
-        var err = null;
-        for (var i = 0; i < MODEL_URLS.length; i++) {
-          // 强制更新时加时间戳，绕过 CDN / 浏览器缓存
-          var u = MODEL_URLS[i] + (force ? ((MODEL_URLS[i].indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now()) : '');
-          try { buf = await fetchModel(u); break; } catch (e) { err = e; }
+      // Resolve into locals first; do not switch the active model until the session is ready.
+      var desc = await resolveModelManifest();
+      var buf = null, cacheKey = MODEL_FALLBACK_TAG, tag = MODEL_FALLBACK_TAG;
+      var file = MODEL_FALLBACK_FILE, sha = null, usedFallback = false, err = null;
+      var urls = MODEL_BASES.map(function (b) { return b + MODEL_FALLBACK_FILE; });
+      if (desc) {
+        tag = desc.tag; file = desc.file; sha = desc.sha256; urls = desc.urls; cacheKey = desc.cacheKey;
+        if (!force) {
+          buf = await idbGet(cacheKey);
+          if (buf && !(await verifyModelHash(buf, sha))) { idbDel(IDB_STORE, cacheKey); buf = null; }
         }
-        if (!buf) throw err || new Error('no model');
-        idbSet(MODEL_TAG, buf);
+        if (!buf) {
+          setStatus(force ? '正在更新模型…' : '发现新模型，下载中…', '#a06000');
+          for (var i = 0; i < urls.length; i++) {
+            var u = urls[i] + (urls[i].indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(tag) + '&t=' + Date.now();
+            try {
+              var got = await fetchModel(u);
+              if (!(await verifyModelHash(got, sha))) { err = new Error('模型 SHA-256 不匹配'); continue; }
+              buf = got; break;
+            } catch (e) { err = e; }
+          }
+          if (buf) idbSet(cacheKey, buf);
+          else {
+            var old = await loadOldCachedModel(cacheKey);
+            if (old) {
+              buf = old.buf; cacheKey = old.key; usedFallback = true;
+              if (old.key === MODEL_CACHE_KEY) {
+                tag = MODEL_TAG; file = MODEL_FILE; sha = MODEL_SHA256; urls = MODEL_URLS;
+              } else {
+                tag = String(old.key).split('@')[0]; file = MODEL_FALLBACK_FILE; sha = null;
+                urls = MODEL_BASES.map(function (b) { return b + file; });
+              }
+              console.warn('[hv-pony] 新模型不可用，暂用旧缓存:', old.key);
+            }
+          }
+        }
+      } else {
+        // No manifest yet (or offline): keep legacy v9 behavior and its old cache key.
+        if (!force) buf = await idbGet(cacheKey);
+        if (!buf) {
+          setStatus(force ? '正在更新模型…' : '首次使用，下载模型中…', '#a06000');
+          for (var j = 0; j < urls.length; j++) {
+            try { buf = await fetchModel(urls[j] + '?t=' + Date.now()); break; } catch (e) { err = e; }
+          }
+          if (buf) idbSet(cacheKey, buf);
+          else {
+            var old2 = await loadOldCachedModel(cacheKey);
+            if (old2) {
+              buf = old2.buf; cacheKey = old2.key; tag = String(old2.key).split('@')[0]; usedFallback = true;
+            }
+          }
+        }
       }
+      if (!buf) throw err || new Error('no model');
       if (typeof ort === 'undefined') throw new Error('onnxruntime 未加载');
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.0/dist/';
-      session = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'] });
+      var created = await ort.InferenceSession.create(new Uint8Array(buf), { executionProviders: ['wasm'] });
+      // Commit the descriptor and session together.
+      sessionModelTags.set(created, tag);
+      session = created; sessionTag = tag; lastModelTag = tag; sessionUsedFallback = usedFallback; sessionManifestResolved = !!desc;
+      MODEL_TAG = tag; MODEL_FILE = file; MODEL_SHA256 = sha; MODEL_URLS = urls; MODEL_CACHE_KEY = cacheKey;
       cleanOldModels();
       return session;
     })().catch(function (e) { loading = null; throw e; });
+    loading.then(function () { loading = null; }, function () {});
     return loading;
   }
 
@@ -594,6 +741,7 @@
     if (!dataUrl) return false;
     var probs = (lastProbs || []).slice();
     var pred = lastPred;
+    var modelTag = lastModelTag;
     var kind = d.hard ? 'hard' : (d.soft ? 'soft' : 'ok');
     var detail = d.detail || [];
     if (migrationPromise && !sampleIndexReady) {
@@ -611,7 +759,7 @@
       ex.probs = probs;
       ex.kind = kind;
       ex.diff = detail;
-      ex.model = MODEL_TAG;
+      ex.model = modelTag;
       ex.img = dataUrl;
       ex.updatedAt = new Date().toISOString();
       var okUp = await idbPut(SAMPLE_STORE, ex);
@@ -622,7 +770,7 @@
       id: Date.now(),
       time: new Date().toISOString(),
       kind: kind,
-      model: MODEL_TAG,
+      model: modelTag,
       src: src,
       probs: probs,
       pred: pred,
@@ -645,7 +793,7 @@
     var all = await idbAll(SAMPLE_STORE);
     if (!all.length) { setStatus('还没有保存过样本', '#c00'); return; }
     all.sort(function (a, b) { return a.id - b.id; });
-    var blob = new Blob([JSON.stringify({ version: 1, model: MODEL_TAG, exportedAt: new Date().toISOString(), cases: all }, null, 0)], { type: 'application/json' });
+    var blob = new Blob([JSON.stringify({ version: 1, model: sessionTag, exportedAt: new Date().toISOString(), cases: all }, null, 0)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'pony-samples-' + fmtTime() + '.json';
@@ -758,12 +906,19 @@
   async function updateModel() {
     setStatus('正在更新模型…', '#a06000');
     try {
-      await idbDel(IDB_STORE, MODEL_TAG);     // 清掉本地缓存，强制重新下载
-      session = null; loading = null;
-      await loadSession(true);
+      if (loading) { try { await loading; } catch (e) {} }
+      await loadSession(true);                 // bypass cache and verify fresh bytes first
+      if (!sessionManifestResolved) {
+        setStatus('未获取到模型清单，暂用兼容通道（' + sessionTag + '）', '#a06000');
+        return;
+      }
+      if (sessionUsedFallback) {
+        setStatus('未找到可用的新模型，继续使用旧缓存（' + sessionTag + '）', '#a06000');
+        return;
+      }
       lastSrc = '';                            // 允许当前这张图重新识别
-      if (pickImg()) await run();
-      setStatus('模型已更新（当前验证码已重新识别）', '#2c7');
+      if (pickImg()) run();
+      setStatus('模型已更新（' + sessionTag + '）', '#2c7');
     } catch (e) {
       setStatus('模型更新失败：' + (e && e.message ? e.message : e), '#c00');
     }
@@ -1127,6 +1282,7 @@
       lastSrc = src;
 
       var sess = await loadSession();
+      var runModelTag = sessionModelTags.get(sess) || sessionTag;
       var x = new Float32Array(3 * W * H);
       for (var k = 0; k < W * H; k++) {
         for (var c = 0; c < 3; c++) {
@@ -1136,6 +1292,7 @@
       var t0 = performance.now();
       var out = await sess.run({ input: new ort.Tensor('float32', x, [1, 3, H, W]) });
       var logits = out.logits.data;
+      lastModelTag = runModelTag;
       var probs = Array.prototype.map.call(logits, function (v) { return 1 / (1 + Math.exp(-v)); });
       lastProbs = probs;
       lastPred = CLASSES.map(function (c, i) {
